@@ -2867,7 +2867,7 @@ function setDrillMode(m) {
   if (m === 'alg') {
     recogState = 'idle';
     if (recogRaf) cancelAnimationFrame(recogRaf);
-    $('#recog-sub').textContent = 'Xáo ngược theo hướng dẫn, bấm "Sẵn sàng", đếm 3-2-1 rồi giải alg thật nhanh.';
+    $('#recog-sub').textContent = 'Xáo ngược theo hướng dẫn, chạm bất cứ đâu để bắt đầu, đếm 3-2-1 rồi giải alg thật nhanh, chạm lại để dừng.';
     $('#btn-recog-new').classList.add('hidden');
     $('#btn-recog-gotit').classList.add('hidden');
     $('#alg-progress').classList.remove('hidden');
@@ -4262,6 +4262,15 @@ $('#btn-alg-next').addEventListener('click', algNextSetup);
 // Chạm vào đồng hồ / hình khối lúc đang chạy cũng dừng (như bấm DỪNG).
 $('#recog-clock').addEventListener('click', function () { if (algMode === 'alg' && algState === 'running') algStop(); });
 $('#recog-net').addEventListener('click', function () { if (algMode === 'alg' && algState === 'running') algStop(); });
+// Chạm bất cứ đâu trong màn Nhận diện để chạy/dừng luyện alg (như bấm timer):
+// nút bấm (pill PLL/OLL, Sẵn sàng/DỪNG/Case tiếp...) giữ hành vi riêng của nó.
+$('#recog-view').addEventListener('click', function (e) {
+  if (algMode !== 'alg') return;
+  if (e.target.closest('button')) return;
+  if (algState === 'idle') algStartCountdown();
+  else if (algState === 'running') algStop();
+  else if (algState === 'done') algNextSetup();
+});
 // Bấm chip chế độ (ở cả màn Timer và Lịch sử).
 document.addEventListener('click', function (e) {
   const chip = e.target.closest('[data-mode]');

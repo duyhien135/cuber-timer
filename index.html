@@ -228,6 +228,7 @@
   .alg-qmark { font-size: 120px; font-weight: 700; color: #ccc; line-height: 1.1; margin: 8px 0 16px; }
   .alg-setup { font-size: 15px; line-height: 1.6; margin: 4px 0 12px; }
   .alg-setup b { font-family: 'SF Mono', Consolas, monospace; }
+  .alg-stats-toggle { display: block; margin: 10px auto 0; padding: 6px 16px; font-size: 13px; color: #888; background: none; border: 1px solid #ccc; border-radius: 999px; }
   /* ---- Màn hình Luyện tập sub-10 (v3.6) ---- */
   #training-view { padding: calc(28px + env(safe-area-inset-top, 0px)) 16px 80px; max-width: 860px; margin: 0 auto; width: 100%; }
   .train-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
@@ -429,6 +430,7 @@
     <button id="btn-alg-stop" class="big stop hidden">DỪNG</button>
     <button id="btn-alg-next" class="primary big hidden">Case tiếp</button>
   </div>
+  <button id="btn-alg-stats-toggle" class="alg-stats-toggle hidden">📊 Thống kê</button>
   <div id="recog-stats" class="recog-stats"></div>
   <div id="recog-slow" class="recog-slow"></div>
 </div>
@@ -2742,11 +2744,12 @@ function renderRecog() {
 }
 
 // --- Drill luyện alg có bấm giờ (kiểu CubeResolver): xem hình case,
-// --- xáo ngược để ra case, đếm 3-2-1 rồi giải alg, bấm DỪNG để chốt giờ.
+// --- xáo ngược để ra case, chạm là chạy luôn, chạm lại để dừng.
 // --- Tự chứa: bộ bài riêng (chỉ trong bộ nhớ) + LS riêng (LS_ALGDRILL),
 // --- không dính tới thang tập / phiên tập.
 let algMode = 'recog'; // 'recog' | 'alg'
 let algState = 'idle'; // 'idle' | 'countdown' | 'running' | 'done'
+let algStatsOpen = false; // thống kê luyện alg mặc định thu gọn
 let algDeck = [], algDeckPos = 0, algCase = null;
 let algStart = 0, algRaf = null, algCountTimers = [];
 function algClearCountdown() {
@@ -2790,25 +2793,16 @@ function algNextSetup() {
   algRenderSetup();
   renderAlgStats();
 }
+// Không đếm ngược nữa: chạm phát là chạy luôn.
 function algStartCountdown() {
   if (algState !== 'idle' || !algCase) return;
   algClearCountdown();
   if (algRaf) cancelAnimationFrame(algRaf);
   algState = 'countdown';
-  $('#recog-net').classList.add('hidden');
-  $('#alg-qmark').classList.remove('hidden');
   $('#alg-setup').classList.add('hidden');
   $('#recog-answer').textContent = '';
   $('#btn-alg-ready').classList.add('hidden');
-  let n = 3;
-  const showNum = function () {
-    if (algState !== 'countdown') return;
-    if (n <= 0) { algStartTimer(); return; }
-    $('#recog-clock').textContent = String(n);
-    n--;
-    algCountTimers.push(setTimeout(showNum, 1000));
-  };
-  showNum();
+  algStartTimer();
 }
 function algStartTimer() {
   if (algState !== 'countdown') return;
@@ -2867,10 +2861,15 @@ function setDrillMode(m) {
   if (m === 'alg') {
     recogState = 'idle';
     if (recogRaf) cancelAnimationFrame(recogRaf);
-    $('#recog-sub').textContent = 'Xáo ngược theo hướng dẫn, chạm bất cứ đâu để bắt đầu, đếm 3-2-1 rồi giải alg thật nhanh, chạm lại để dừng.';
+    $('#recog-sub').textContent = 'Xáo ngược theo hướng dẫn, chạm bất cứ đâu để chạy luôn rồi giải alg thật nhanh, chạm lại để dừng.';
     $('#btn-recog-new').classList.add('hidden');
     $('#btn-recog-gotit').classList.add('hidden');
     $('#alg-progress').classList.remove('hidden');
+    algStatsOpen = false;
+    $('#btn-alg-stats-toggle').classList.remove('hidden');
+    $('#btn-alg-stats-toggle').textContent = '📊 Thống kê';
+    $('#recog-stats').classList.add('hidden');
+    $('#recog-slow').classList.add('hidden');
     algBuildDeck();
     algNextSetup();
   } else {
@@ -2888,6 +2887,9 @@ function setDrillMode(m) {
     $('#recog-clock').textContent = '0.00';
     $('#recog-answer').textContent = '';
     $('#btn-recog-gotit').disabled = true;
+    $('#btn-alg-stats-toggle').classList.add('hidden');
+    $('#recog-stats').classList.remove('hidden');
+    $('#recog-slow').classList.remove('hidden');
     renderRecogStats();
   }
 }
@@ -4132,7 +4134,7 @@ window.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') { closeDetail(); closeSettings(); closeSummary(); closeHintPanel(); hideGoalOverlay(); return; }
   if (inputFocused() || modalOpen()) return;
   // Màn Nhận diện, chế độ Luyện alg: Space là nút chính theo từng giai đoạn
-  // (setup -> đếm 3-2-1; đang chạy -> dừng; lúc đếm thì không làm gì).
+  // (setup -> chạy luôn; đang chạy -> dừng).
   if (currentView === 'recog' && algMode === 'alg') {
     if (e.repeat) return;
     if (e.code === 'Space') {
@@ -4259,13 +4261,21 @@ $('#btn-drill-alg').addEventListener('click', function () { setDrillMode('alg');
 $('#btn-alg-ready').addEventListener('click', algStartCountdown);
 $('#btn-alg-stop').addEventListener('click', algStop);
 $('#btn-alg-next').addEventListener('click', algNextSetup);
+function algToggleStats() {
+  algStatsOpen = !algStatsOpen;
+  $('#recog-stats').classList.toggle('hidden', !algStatsOpen);
+  $('#recog-slow').classList.toggle('hidden', !algStatsOpen);
+  $('#btn-alg-stats-toggle').textContent = algStatsOpen ? '📊 Ẩn thống kê' : '📊 Thống kê';
+}
+$('#btn-alg-stats-toggle').addEventListener('click', algToggleStats);
 // Chạm vào đồng hồ / hình khối lúc đang chạy cũng dừng (như bấm DỪNG).
 $('#recog-clock').addEventListener('click', function () { if (algMode === 'alg' && algState === 'running') algStop(); });
 $('#recog-net').addEventListener('click', function () { if (algMode === 'alg' && algState === 'running') algStop(); });
-// Chạm bất cứ đâu trong màn Nhận diện để chạy/dừng luyện alg (như bấm timer):
-// nút bấm (pill PLL/OLL, Sẵn sàng/DỪNG/Case tiếp...) giữ hành vi riêng của nó.
-$('#recog-view').addEventListener('click', function (e) {
+// Chạm bất cứ đâu trên màn hình để chạy/dừng luyện alg (như bấm timer):
+// nút bấm (pill PLL/OLL, Sẵn sàng/DỪNG/Case tiếp, thanh điều hướng...) giữ hành vi riêng.
+document.addEventListener('pointerdown', function (e) {
   if (algMode !== 'alg') return;
+  if ($('#recog-view').classList.contains('hidden')) return;
   if (e.target.closest('button')) return;
   if (algState === 'idle') algStartCountdown();
   else if (algState === 'running') algStop();

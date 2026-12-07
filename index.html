@@ -29,8 +29,8 @@
   button.primary { background: #2e7d32; border-color: #2e7d32; color: #fff; }
 
   /* ---- Màn hình Timer ---- */
-  #timer-view { display: flex; flex-direction: column; flex: 1; min-height: 100dvh; max-width: 860px; width: 100%; margin: 0 auto; padding-bottom: 72px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .scramble-wrap { padding: calc(28px + env(safe-area-inset-top, 0px)) 16px 0; }
+  #timer-view { display: flex; flex-direction: column; flex: 1; min-height: 100dvh; max-width: 860px; width: 100%; margin: 0 auto; padding-bottom: 88px; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .scramble-wrap { padding: 12px 16px 0; }
   .scramble {
     text-align: center; font-weight: 700; color: #333;
     font-size: clamp(20px, 3.6vw, 28px); line-height: 1.45;
@@ -45,8 +45,11 @@
   .scramble-hint { text-align: center; font-size: 12px; color: #999; margin-top: 4px; }
   .cross-quick { text-align: center; font-size: 13px; color: #555; margin-top: 4px; line-height: 1.6; }
   .cross-quick .hint-alg { display: inline; font-size: 14px; }
-  .event-chips { display: flex; gap: 8px; justify-content: center; padding: 6px 16px 0; flex-wrap: wrap; }
-  .event-chips button { padding: 7px 14px; font-size: 14px; border-radius: 999px; }
+  /* Chip chọn sự kiện 3x3/2x2 là phần tử trên cùng của màn Timer: phải có đệm
+     trên lớn (26px + safe-area) để không chạm vào camera/notch và bấm được
+     (lỗi cậu báo 07/12/2026, bản 3.12). Chip thu bé lại theo yêu cầu. */
+  .event-chips { display: flex; gap: 8px; justify-content: center; padding: calc(26px + env(safe-area-inset-top, 0px)) 16px 0; flex-wrap: wrap; }
+  .event-chips button { padding: 5px 12px; font-size: 13px; border-radius: 999px; }
   .event-chips button.active { background: #1565c0; border-color: #1565c0; color: #fff; }
   /* Nội dung panel gợi ý cross + F2L (v3.4). */
   .hint-sec { margin: 12px 0; font-size: 15px; line-height: 1.5; }
@@ -66,7 +69,7 @@
   #timer-zone {
     flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
     touch-action: none; user-select: none; -webkit-user-select: none;
-    -webkit-tap-highlight-color: transparent; cursor: pointer; min-height: 180px;
+    -webkit-tap-highlight-color: transparent; cursor: pointer; min-height: 120px;
   }
   .clock {
     font-family: 'SF Mono', 'Roboto Mono', Consolas, 'Courier New', monospace;
@@ -89,7 +92,7 @@
   .record-box.best .rb-title { color: #2e7d32; }
   .record-box.worst { background: #fdecea; }
   .record-box.worst .rb-title { color: #c62828; }
-  .stats-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 12px 20px 8px; font-size: 14px; }
+  .stats-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 12px 20px 8px; font-size: 14px; flex-shrink: 0; }
   .sub-goals { font-family: 'SF Mono', Consolas, monospace; font-size: 14px; color: #555; line-height: 1.6; text-align: left; }
   .ao-col table { border-collapse: collapse; font-size: 14px; }
   .ao-col td { padding: 2px 2px 2px 10px; }
@@ -193,10 +196,12 @@
     #timer-view { padding-bottom: 64px; }
   }
   /* ---- Chế độ tập (Full / F2L / OLL / PLL) ---- */
-  .mode-chips { display: flex; gap: 8px; justify-content: center; padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0; flex-wrap: wrap; }
+  .mode-chips { display: flex; gap: 8px; justify-content: center; padding: 10px 16px 0; flex-wrap: wrap; }
   .mode-chips button { padding: 7px 14px; font-size: 14px; border-radius: 999px; }
   .mode-chips button.active { background: #2e7d32; border-color: #2e7d32; color: #fff; }
-  .toggle-row { display: flex; gap: 8px; justify-content: center; padding: 4px 16px 8px; flex-wrap: wrap; }
+  /* Hàng nút Tách bước/Metronome: tách khoảng rõ ràng khỏi bảng thống kê phía
+     trên và thanh điều hướng phía dưới để không bị chèn (lỗi cậu báo 07/12/2026). */
+  .toggle-row { display: flex; gap: 10px; justify-content: center; padding: 12px 16px 16px; margin-top: 8px; flex-wrap: wrap; flex-shrink: 0; }
   .toggle-row button { padding: 7px 12px; font-size: 13px; border-radius: 999px; }
   .toggle-row button.on { background: #e8f5e9; border-color: #2e7d32; color: #2e7d32; font-weight: 700; }
   .solve-row .flag { position: absolute; top: 4px; right: 8px; font-size: 13px; }

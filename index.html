@@ -43,6 +43,11 @@
   }
   /* Dòng gợi ý nhỏ dưới scramble: bấm vào scramble để xem gợi ý cross + F2L. */
   .scramble-hint { text-align: center; font-size: 12px; color: #999; margin-top: 4px; }
+  .cross-quick { text-align: center; font-size: 13px; color: #555; margin-top: 4px; line-height: 1.6; }
+  .cross-quick .hint-alg { display: inline; font-size: 14px; }
+  .event-chips { display: flex; gap: 8px; justify-content: center; padding: 6px 16px 0; flex-wrap: wrap; }
+  .event-chips button { padding: 7px 14px; font-size: 14px; border-radius: 999px; }
+  .event-chips button.active { background: #1565c0; border-color: #1565c0; color: #fff; }
   /* Nội dung panel gợi ý cross + F2L (v3.4). */
   .hint-sec { margin: 12px 0; font-size: 15px; line-height: 1.5; }
   .hint-orient { margin: 12px 0; padding: 10px 12px; background: #fff8e1; border: 2px solid #f5b301; border-radius: 8px; font-size: 16px; line-height: 1.7; }
@@ -208,6 +213,12 @@
   .split-line { font-size: 12px; color: #555; margin-top: 4px; text-align: right; line-height: 1.5; }
   /* ---- Màn hình Nhận diện PLL ---- */
   #recog-view { padding: calc(28px + env(safe-area-inset-top, 0px)) 16px 80px; max-width: 860px; margin: 0 auto; width: 100%; text-align: center; }
+  #video-view { padding: calc(28px + env(safe-area-inset-top, 0px)) 16px 80px; max-width: 860px; margin: 0 auto; width: 100%; }
+  .video-card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 14px; }
+  .video-card h3 { margin: 0 0 4px; font-size: 17px; }
+  .video-card .video-sub { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+  .video-card .video-thumb { width: 100%; border-radius: 12px; display: block; }
+  .video-card .video-open { display: block; margin-top: 10px; text-align: center; font-weight: 700; }
   .recog-title { font-size: 18px; font-weight: 700; margin-bottom: 4px; }
   .recog-type { display: flex; gap: 8px; justify-content: center; margin: 6px 0 10px; }
   .recog-type button { padding: 6px 16px; font-size: 14px; border-radius: 999px; }
@@ -293,9 +304,10 @@
 
 <!-- ================= MÀN HÌNH TIMER ================= -->
 <div id="timer-view">
+  <div id="event-chips" class="event-chips hide-while-running"></div>
   <div id="mode-chips" class="mode-chips hide-while-running"></div>
   <div id="slow-plan-banner" class="slow-plan-banner hide-while-running"></div>
-  <div class="scramble-wrap hide-while-running"><div class="scramble-frame"><div id="scramble" class="scramble"></div></div><div id="scramble-hint" class="scramble-hint">💡 Bấm vào scramble để xem gợi ý cross + F2L</div></div>
+  <div class="scramble-wrap hide-while-running"><div class="scramble-frame"><div id="scramble" class="scramble"></div></div><div id="scramble-hint" class="scramble-hint">💡 Bấm vào scramble để xem gợi ý cross + F2L</div><div id="cross-quick" class="cross-quick hidden"></div></div>
   <div id="training-banner" class="training-banner hidden hide-while-running"></div>
   <div id="record-box" class="record-box"><div class="rb-title"></div><div class="rb-sub"></div></div>
   <div id="timer-zone">
@@ -418,6 +430,22 @@
   <div id="history-list"></div>
 </div>
 
+<!-- ================= MÀN HÌNH VIDEO HAY ================= -->
+<div id="video-view" class="hidden">
+  <h2 class="recog-title">🎬 Video hay</h2>
+  <div class="video-card">
+    <h3>6.99s solve — IShowSpeed xem live!</h3>
+    <div class="video-sub">itzuke cubing · giải 3x3 trong 6,99 giây, IShowSpeed xem trên điện thoại</div>
+    <a class="video-open" href="https://www.tiktok.com/@itzukecubing/video/7664561101912182037" target="_blank" rel="noopener">▶ Mở video trên TikTok</a>
+    <a class="video-open" href="https://www.facebook.com/reel/2236980697174782/" target="_blank" rel="noopener">▶ Mở video trên Facebook</a>
+  </div>
+  <div class="video-card">
+    <h3>Cùng tác giả: 6.90s solve</h3>
+    <div class="video-sub">itzuke cubing · 3x3 trong 6,90 giây</div>
+    <a class="video-open" href="https://www.facebook.com/reel/1133472405765004/" target="_blank" rel="noopener">▶ Mở video trên Facebook</a>
+  </div>
+</div>
+
 <!-- ================= MÀN HÌNH NHẬN DIỆN PLL ================= -->
 <div id="recog-view" class="hidden">
   <div class="recog-title">🧩 Nhận diện <span id="recog-type-name">PLL</span></div>
@@ -454,6 +482,7 @@
   <button id="nav-timer" class="active">⏱<small>Timer</small></button>
   <button id="nav-training">🏋️<small>Luyện tập</small></button>
   <button id="nav-recog">🧩<small>Nhận diện</small></button>
+  <button id="nav-video">🎬<small>Video hay</small></button>
   <button id="nav-history">☰<small>Lịch sử</small></button>
   <button id="nav-settings">⚙️<small>Cài đặt</small></button>
 </nav>
@@ -926,6 +955,20 @@ function generateScramble(len) {
   return moves.join(' ');
 }
 
+// --- Scramble 2x2 (chuẩn WCA: 11 nước, chỉ dùng R/U/F, không lặp mặt liên tiếp).
+const SCRAMBLE_2X2_FACES = ['R', 'U', 'F'];
+function generateScramble2x2() {
+  const moves = [];
+  let prev = null;
+  while (moves.length < 11) {
+    const face = SCRAMBLE_2X2_FACES[Math.floor(Math.random() * 3)];
+    if (face === prev) continue;
+    moves.push(face + SCRAMBLE_SUFFIX[Math.floor(Math.random() * 3)]);
+    prev = face;
+  }
+  return moves.join(' ');
+}
+
 // --- Chế độ tập: Full (giải cả khối), F2L (chỉ cross+F2L),
 // --- OLL / PLL (scramble chỉ xáo tầng cuối, tập riêng 1 bước),
 // --- Slow (giải chậm theo metronome 60 BPM để tập lookahead; lượt Slow
@@ -1026,12 +1069,14 @@ function weightedPick(list, weights) {
 // sẽ ra đúng case đó, rồi giải bằng alg gốc.
 function generatePLLScramble() {
   if (typeof PLL_LIST === 'undefined' || !PLL_LIST.length || typeof invertAlg === 'undefined') return generateScramble();
-  const pairs = modeSolves('pll').map(function (s) { return { c: s.case, t: s.time }; });
+  const pairs = modeSolves('pll', '3x3').map(function (s) { return { c: s.case, t: s.time }; });
   const entry = weightedPick(PLL_LIST, slowCaseWeights(pairs));
   currentStageCase = entry.name;
   return invertAlg(entry.alg);
 }
 function generateScrambleFor(mode) {
+  // Sự kiện 2x2: scramble 2x2 (WCA) cho mọi chế độ giải (2x2 không có OLL/PLL riêng).
+  if (currentEvent() === '2x2') { currentStageCase = null; return generateScramble2x2(); }
   if (mode === 'oll') return generateOLLScramble();
   if (mode === 'pll') return generatePLLScramble();
   currentStageCase = null;
@@ -1305,6 +1350,7 @@ function loadSolves() {
       return { id: s.id, raw: (s.raw === undefined ? s.time : s.raw), time: s.time,
                plus2: !!s.plus2, scramble: s.scramble, date: s.date, note: s.note || '',
                mode: (typeof s.mode === 'string' ? s.mode : 'full'),
+               event: (s.event === '2x2' ? '2x2' : '3x3'),
                splits: (s.splits && (typeof s.splits.f2l === 'number' || typeof s.splits.cross === 'number') ? s.splits : null),
                case: (typeof s.case === 'string' ? s.case : null),
                err: (typeof s.err === 'string' && ERR_LABELS[s.err] ? s.err : null) };
@@ -1321,9 +1367,10 @@ function loadSettings() {
              splitMode: !!s.splitMode, metronome: !!s.metronome,
              metronomeBpm: (typeof s.metronomeBpm === 'number' ? s.metronomeBpm : 120),
              mode: (typeof s.mode === 'string' ? s.mode : 'full'),
+             event: (s.event === '2x2' ? '2x2' : '3x3'),
              goalType: (s.goalType === 'ao5' ? 'ao5' : 'streak5'),
              hideTime: !!s.hideTime, recordSounds: s.recordSounds !== false };
-  } catch (e) { return { inspection: true, beep: true, splitMode: false, metronome: false, metronomeBpm: 120, mode: 'full', goalType: 'streak5', hideTime: false, recordSounds: true }; }
+  } catch (e) { return { inspection: true, beep: true, splitMode: false, metronome: false, metronomeBpm: 120, mode: 'full', event: '3x3', goalType: 'streak5', hideTime: false, recordSounds: true }; }
 }
 function saveSettings() {
   try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) {}
@@ -1357,8 +1404,16 @@ function refreshDaily() {
 } 
 
 // --- Tiện ích theo chế độ và theo ngày ---
-function modeSolves(mode) {
-  return solves.filter(function (s) { return (s.mode || 'full') === mode; });
+// Sự kiện hiện tại: '3x3' (mặc định) hoặc '2x2'. Lượt cũ không có event thì tính là 3x3.
+function currentEvent() { return settings.event === '2x2' ? '2x2' : '3x3'; }
+function solveEvent(s) { return (s && s.event === '2x2') ? '2x2' : '3x3'; }
+// Tách bước chỉ áp dụng cho Full/Slow (3x3): chạm tách Cross/F2L/LL.
+function splitAllowedMode() { const m = settings.mode || 'full'; return m === 'full' || m === 'slow'; }
+// ev không truyền thì lấy sự kiện hiện tại; truyền '3x3' tường minh cho
+// các logic chỉ thuộc về 3x3 (mục tiêu ngày, bậc thang, luyện tập).
+function modeSolves(mode, ev) {
+  if (ev === undefined) ev = currentEvent();
+  return solves.filter(function (s) { return (s.mode || 'full') === mode && solveEvent(s) === ev; });
 }
 function currentModeSolves() { return modeSolves(settings.mode || 'full'); }
 function validTimes(arr) {
@@ -1374,7 +1429,7 @@ function dayKey(ms) {
 // lượt tệ — mỗi lượt so với trung bình của chính ngày hôm đó.
 function dayMeans() {
   const byDay = {};
-  const full = modeSolves('full');
+  const full = modeSolves('full', '3x3');
   for (let i = 0; i < full.length; i++) {
     const s = full[i];
     if (s.time === null) continue;
@@ -1389,7 +1444,7 @@ function dayMeans() {
   return out;
 }
 function isFlaggedWith(s, means) {
-  if (!s || s.time === null || (s.mode || 'full') !== 'full') return false;
+  if (!s || s.time === null || solveEvent(s) !== '3x3' || (s.mode || 'full') !== 'full') return false;
   const m = means[dayKey(s.date)];
   return m !== undefined && s.time > FLAG_RATIO * m;
 }
@@ -1695,9 +1750,9 @@ function handleTap() {
   if (currentView !== 'timer' || modalOpen() || inputFocused()) return;
   ensureAudio();
   if (phase === 'running') {
-    // Tách bước đang bật (chỉ ở chế độ Full): chạm = tách bước tiếp theo,
+    // Tách bước đang bật (chỉ ở Full/Slow 3x3): chạm = tách bước tiếp theo,
     // chạm lần 4 mới dừng. Nhấn giữ 0,6s hoặc bấm phím khác để dừng ngay.
-    if (settings.splitMode && (settings.mode || 'full') === 'full') advanceSplit();
+    if (settings.splitMode && currentEvent() === '3x3' && splitAllowedMode()) advanceSplit();
     else stopSolve();
     return;
   }
@@ -1747,7 +1802,7 @@ function startSolve() {
   splitPauseMs = 0;
   phase = 'running';
   document.body.classList.add('running');
-  if (settings.splitMode && (settings.mode || 'full') === 'full') setStatus('Chạm khi hết F2L');
+  if (settings.splitMode && currentEvent() === '3x3' && splitAllowedMode()) setStatus('Chạm khi hết F2L');
   else setStatus('');
   startMetronome();
   renderTimer();
@@ -1762,12 +1817,13 @@ function stopSolve() {
   // được, còn Slow thì còn chậm hơn nữa): bỏ luôn, không lưu, không hỏi,
   // không thông báo. Không áp dụng cho OLL/PLL vì drill tầng cuối dưới 5s
   // là bình thường.
-  const skipSave = (mode === 'full' || mode === 'f2l' || mode === 'slow') && newTime < 5000;
+  // Lượt dưới 5s ở Full/F2L/Slow 3x3 là bấm nhầm; 2x2 giải dưới 5s là bình thường nên không bỏ.
+  const skipSave = currentEvent() === '3x3' && (mode === 'full' || mode === 'f2l' || mode === 'slow') && newTime < 5000;
   // Tách bước: lưu từ khi đã tách cross; F2L/LL chỉ lưu khi đã tách F2L
   // và mốc tách cách lúc dừng > 0,5s (tránh trường hợp quên tách rồi chạm
   // vội lúc cuối). Lượt cũ chưa có cross thì cross = null.
   let splits = null;
-  if (!skipSave && settings.splitMode && mode === 'full' && splitStep >= 1) {
+  if (!skipSave && settings.splitMode && currentEvent() === '3x3' && splitAllowedMode() && splitStep >= 1) {
     splits = { cross: Math.floor(splitCrossMs / 10) * 10, f2l: null, pause: null, ll: null };
     if (splitStep >= 2 && raw - splitF2lMs > 500) {
       const pause = splitStep >= 3 ? Math.floor(splitPauseMs / 10) * 10 : null;
@@ -1784,7 +1840,7 @@ function stopSolve() {
     saved = {
       id: makeId(), raw: raw, time: newTime,
       plus2: pendingPlus2, scramble: currentScramble, date: Date.now(), note: '',
-      mode: mode, splits: splits, case: currentStageCase, err: null,
+      mode: mode, event: currentEvent(), splits: splits, case: currentStageCase, err: null,
     };
     solves.push(saved);
     saveSolves();
@@ -1802,7 +1858,7 @@ function stopSolve() {
   setStatus('');
   renderTimer();
   if (record) showRecordBox(record);
-  if (!skipSave && mode === 'full') {
+  if (!skipSave && mode === 'full' && currentEvent() === '3x3') {
     const goalDone = checkDailyGoal();
     if (!goalDone) checkConsistency();
     checkRestReminder();
@@ -1814,7 +1870,7 @@ function stopSolve() {
     const hadActive = !!training.active;
     trainingOnSolve(saved);
     const sessionEnded = hadActive && !training.active;
-    if (mode === 'full' && !sessionEnded) {
+    if (mode === 'full' && currentEvent() === '3x3' && !sessionEnded) {
       const prom = checkLadders(false);
       if (prom.length) showGoalOverlay('🎉', 'Lên bậc!', ladderPromoteText(prom));
     }
@@ -1848,7 +1904,7 @@ function checkDailyGoal() {
   if (daily.done) return false;
   const target = ladderTarget();
   if (settings.goalType === 'ao5') {
-    const a5 = averageOf(modeSolves('full').filter(function (s) { return s.date >= todayStartMs(); }), 5);
+    const a5 = averageOf(modeSolves('full', '3x3').filter(function (s) { return s.date >= todayStartMs(); }), 5);
     if (a5.status === 'ok' && a5.value < target * 1000) {
       daily.done = true;
       daily.target = target;
@@ -1859,7 +1915,7 @@ function checkDailyGoal() {
     }
     return false;
   }
-  if (streakCountIn(modeSolves('full'), target) >= DAILY_GOAL_STREAK) {
+  if (streakCountIn(modeSolves('full', '3x3'), target) >= DAILY_GOAL_STREAK) {
     daily.done = true;
     daily.target = target;
     saveDaily();
@@ -1884,7 +1940,7 @@ function updateStreak() {
 function checkConsistency() {
   refreshDaily();
   if (daily.consistencyDone) return;
-  if (consistencyCount(validTimes(modeSolves('full')), CONSISTENCY_BAND_MS) >= CONSISTENCY_TARGET) {
+  if (consistencyCount(validTimes(modeSolves('full', '3x3')), CONSISTENCY_BAND_MS) >= CONSISTENCY_TARGET) {
     daily.consistencyDone = true;
     saveDaily();
     showGoalOverlay('🎯', 'Độ đều đỉnh!', '10 lần liên tiếp trong khoảng ±1,5s');
@@ -1919,7 +1975,7 @@ function checkRestReminder() {
     showGoalOverlay('😴', 'Nghỉ chút đi!', 'Hôm nay đã giải ' + todayAll.length + ' lượt (' + Math.round(totalMs / 60000) + ' phút) — nghỉ tay rồi quay lại sau, giải bừa nhiều không tiến bộ đâu.');
   }
 }
-// Tách bước khi đang giải (chỉ ở chế độ Full, khi Tách bước đang bật):
+// Tách bước khi đang giải (chế độ Full/Slow 3x3, khi Tách bước đang bật):
 // chạm 1 = hết cross, chạm 2 = hết F2L, chạm 3 = bắt đầu LL (khoảng giữa
 // là thời gian ngập ngừng), chạm 4 = dừng. Rung nhẹ mỗi lần tách để biết đã ghi mốc.
 function advanceSplit() {
@@ -2204,7 +2260,8 @@ function streakCountIn(arr, t) {
 // mới nhất trở về trước (tối đa 5): "13/2" = 2 lượt gần nhất đều dưới 13s.
 function subGoalsHTML() {
   const arr = currentModeSolves();
-  return SUB_TARGETS.map(function (t) {
+  const targets = currentEvent() === '2x2' ? [6, 5, 4] : SUB_TARGETS;
+  return targets.map(function (t) {
     return t + '/' + streakCountIn(arr, t);
   }).join('<br>');
 }
@@ -2226,7 +2283,7 @@ function statsRowHTML() {
   let extra = '';
   if (mode === 'f2l') {
     extra = '<div class="split-line">🎯 Dưới 7s: ' + streakCountIn(arr, F2L_GOAL_TARGET) + '/5 liên tiếp</div>';
-  } else if (mode === 'full') {
+  } else if (mode === 'full' || mode === 'slow') {
     const sa = splitsAvg(arr);
     if (sa) extra = '<div class="split-line">F2L ⌀ ' + fmt(sa.f2l) + ' · Ngừng ⌀ ' + fmt(sa.pause) + ' · LL ⌀ ' + fmt(sa.ll) + '</div>';
   }
@@ -2237,9 +2294,11 @@ function statsRowHTML() {
 
 function renderTimer() {
   $('#scramble').textContent = currentScramble;
-  // Dòng gợi ý "bấm vào scramble" chỉ có ý nghĩa ở Full/F2L/Slow.
+  // Dòng gợi ý "bấm vào scramble" chỉ có ý nghĩa ở Full/F2L/Slow 3x3.
   var m = settings.mode || 'full';
-  $('#scramble-hint').classList.toggle('hidden', m !== 'full' && m !== 'f2l' && m !== 'slow');
+  var is3x3 = currentEvent() === '3x3';
+  $('#scramble-hint').classList.toggle('hidden', !is3x3 || (m !== 'full' && m !== 'f2l' && m !== 'slow'));
+  updateCrossQuick();
   $('#stats-row').innerHTML = statsRowHTML();
   updateClock();
   renderTrainingBanner();
@@ -2289,7 +2348,20 @@ function setNav(view) {
   $('#nav-timer').classList.toggle('active', view === 'timer');
   $('#nav-training').classList.toggle('active', view === 'training');
   $('#nav-recog').classList.toggle('active', view === 'recog');
+  $('#nav-video').classList.toggle('active', view === 'video');
   $('#nav-history').classList.toggle('active', view === 'history');
+}
+
+function showVideo() {
+  cancelTiming();
+  algCancel();
+  currentView = 'video';
+  $('#timer-view').classList.add('hidden');
+  $('#recog-view').classList.add('hidden');
+  $('#training-view').classList.add('hidden');
+  $('#history-view').classList.add('hidden');
+  $('#video-view').classList.remove('hidden');
+  setNav('video');
 }
 
 function showHistory() {
@@ -2299,6 +2371,7 @@ function showHistory() {
   $('#timer-view').classList.add('hidden');
   $('#recog-view').classList.add('hidden');
   $('#training-view').classList.add('hidden');
+  $('#video-view').classList.add('hidden');
   $('#history-view').classList.remove('hidden');
   setNav('history');
   renderHistory();
@@ -2309,6 +2382,7 @@ function showTimer() {
   $('#history-view').classList.add('hidden');
   $('#recog-view').classList.add('hidden');
   $('#training-view').classList.add('hidden');
+  $('#video-view').classList.add('hidden');
   $('#timer-view').classList.remove('hidden');
   setNav('timer');
   renderTimer();
@@ -2319,6 +2393,7 @@ function showRecog() {
   $('#timer-view').classList.add('hidden');
   $('#history-view').classList.add('hidden');
   $('#training-view').classList.add('hidden');
+  $('#video-view').classList.add('hidden');
   $('#recog-view').classList.remove('hidden');
   setNav('recog');
   renderRecog();
@@ -2330,6 +2405,7 @@ function showTraining() {
   $('#timer-view').classList.add('hidden');
   $('#recog-view').classList.add('hidden');
   $('#history-view').classList.add('hidden');
+  $('#video-view').classList.add('hidden');
   $('#training-view').classList.remove('hidden');
   setNav('training');
   renderTraining();
@@ -2337,7 +2413,7 @@ function showTraining() {
 
 // --- Gợi ý bài hôm nay theo F2L/LL/pause trung bình (20 lượt Full gần nhất).
 function todaySuggestion() {
-  const sa = splitsAvg(modeSolves('full').slice(-20));
+  const sa = splitsAvg(modeSolves('full', '3x3').slice(-20));
   if (!sa) return '💡 Chưa đủ dữ liệu tách bước — bật Tách bước trong Cài đặt để nhận gợi ý bài tập.';
   if (sa.f2l !== null && sa.f2l > 7000) return '💡 Hôm nay nên tập: 🐢 slow solve — Cross+F2L trung bình ' + fmt(sa.f2l) + ' (mục tiêu ≤ 6,5s).';
   if (sa.ll !== null && sa.ll > 4000) return '💡 Hôm nay nên tập: 🧩 drill PLL — LL trung bình ' + fmt(sa.ll) + ' (mục tiêu ≤ 3,5s).';
@@ -2349,7 +2425,7 @@ function renderGoalStatus() {
   const el = $('#goal-status');
   const t = ladderTarget();
   if (settings.goalType === 'ao5') {
-    const a5 = averageOf(modeSolves('full').filter(function (s) { return s.date >= todayStartMs(); }), 5);
+    const a5 = averageOf(modeSolves('full', '3x3').filter(function (s) { return s.date >= todayStartMs(); }), 5);
     if (daily.done) {
       const doneTarget = (typeof daily.target === 'number' ? daily.target : t);
       el.textContent = '✅ Đã hoàn thành (Ao5 dưới ' + fmtTarget(doneTarget) + 's)';
@@ -2360,7 +2436,7 @@ function renderGoalStatus() {
     const doneTarget = (typeof daily.target === 'number' ? daily.target : t);
     el.textContent = '✅ Đã hoàn thành (5 lần liên tiếp dưới ' + fmtTarget(doneTarget) + 's)';
   } else {
-    el.textContent = '⏳ Chuỗi dưới ' + fmtTarget(t) + 's hiện tại: ' + streakCountIn(modeSolves('full'), t) + '/5';
+    el.textContent = '⏳ Chuỗi dưới ' + fmtTarget(t) + 's hiện tại: ' + streakCountIn(modeSolves('full', '3x3'), t) + '/5';
   }
   const sl = $('#streak-line');
   if (sl) sl.textContent = streak.count > 0 ? '🔥 Chuỗi ngày hoàn thành mục tiêu: ' + streak.count + ' ngày' : '';
@@ -2429,7 +2505,7 @@ function renderHistory() {
 function openDetail(id) {
   const s0 = solves.find(function (x) { return x.id === id; });
   if (!s0) return;
-  const arr = modeSolves(s0.mode || 'full');
+  const arr = modeSolves(s0.mode || 'full', solveEvent(s0));
   const idx = arr.findIndex(function (x) { return x.id === id; });
   detailSolveId = id;
   const s = s0;
@@ -2500,21 +2576,53 @@ function closeSettings() {
    ===================================================================== */
 
 // --- Chip chọn chế độ ở màn Timer và Lịch sử ---
+function visibleModes() {
+  // 2x2 không có F2L/OLL/PLL riêng: chỉ hiện Full và Slow.
+  if (currentEvent() === '2x2') return MODES.filter(function (m) { return m.id === 'full' || m.id === 'slow'; });
+  return MODES;
+}
 function renderModeChips(where) {
   const el = where === 'history' ? $('#mode-chips-history') : $('#mode-chips');
   if (!el) return;
   const cur = settings.mode || 'full';
-  el.innerHTML = MODES.map(function (m) {
+  el.innerHTML = visibleModes().map(function (m) {
     return '<button data-mode="' + m.id + '"' + (cur === m.id ? ' class="active"' : '') + '>' + m.name + '</button>';
   }).join('');
 }
+function renderEventChips() {
+  const el = $('#event-chips');
+  if (!el) return;
+  const cur = currentEvent();
+  el.innerHTML = ['3x3', '2x2'].map(function (ev) {
+    return '<button data-event="' + ev + '"' + (cur === ev ? ' class="active"' : '') + '>' + ev + '</button>';
+  }).join('');
+}
+function setEvent(ev) {
+  if (phase !== 'idle') return; // đang bấm giờ thì không đổi sự kiện
+  if (ev !== '2x2' && ev !== '3x3') return;
+  settings.event = ev;
+  // 2x2 không có F2L/OLL/PLL: ép về Full.
+  if (ev === '2x2') {
+    const m = settings.mode || 'full';
+    if (m === 'f2l' || m === 'oll' || m === 'pll') settings.mode = 'full';
+  }
+  saveSettings();
+  currentScramble = generateScrambleFor(settings.mode || 'full');
+  renderEventChips();
+  renderModeChips('timer');
+  renderModeChips('history');
+  renderTimer();
+  if (currentView === 'history') renderHistory();
+}
 function setMode(mode) {
   if (phase !== 'idle') return; // đang bấm giờ thì không đổi chế độ
-  // Kế hoạch slow turning: chưa hết 60 ngày thì khóa Full, giữ ở Slow.
-  if (mode === 'full' && slowPlanActive()) {
+  // Kế hoạch slow turning: chưa hết 60 ngày thì khóa Full, giữ ở Slow (chỉ 3x3).
+  if (mode === 'full' && currentEvent() === '3x3' && slowPlanActive()) {
     alert('Bạn chưa hoàn thành hạn 2 tháng slow turning, quay lại Slow nhé!');
     mode = 'slow';
   }
+  // 2x2 không có F2L/OLL/PLL: ép về Full.
+  if (currentEvent() === '2x2' && (mode === 'f2l' || mode === 'oll' || mode === 'pll')) mode = 'full';
   settings.mode = mode;
   saveSettings();
   currentScramble = generateScrambleFor(mode);
@@ -2545,7 +2653,7 @@ function closeSummary() {
 // --- (dùng lại averageOf; tuần chưa đủ 100 lượt thì bỏ qua). Guide nói đo
 // --- tiến bộ bằng Ao100 theo tuần nên biểu đồ này hiện tiến bộ thật.
 function weeklyAo100() {
-  const full = modeSolves('full').slice().sort(function (a, b) { return a.date - b.date; });
+  const full = modeSolves('full', '3x3').slice().sort(function (a, b) { return a.date - b.date; });
   if (full.length < 100) return [];
   const now = new Date();
   const day = (now.getDay() + 6) % 7; // thứ 2 = 0
@@ -2608,7 +2716,7 @@ function buildSummaryHTML() {
   const topErr = mostCommonErr(today);
   if (topErr) h += '<div class="summary-line">Lỗi hay gặp nhất: <b>' + ERR_LABELS[topErr.key] + ' (' + topErr.n + ' lượt)</b> — điểm yếu cần sửa buổi sau</div>';
   if (mode === 'pll') {
-    const ranked = caseAvgList(modeSolves('pll').map(function (s) { return { c: s.case, t: s.time }; }));
+    const ranked = caseAvgList(modeSolves('pll', '3x3').map(function (s) { return { c: s.case, t: s.time }; }));
     if (ranked.length) {
       const top = ranked.slice(0, 5).map(function (r) { return r.c + ' ' + fmt(r.avg); }).join(' · ');
       h += '<div class="summary-line">Top 5 case PLL chậm nhất: <b>' + top + '</b> — các case này sẽ được bốc nhiều hơn</div>';
@@ -2622,12 +2730,12 @@ function buildSummaryHTML() {
     if (sa.ll !== null) sp.push('LL: <b>' + fmt(sa.ll) + '</b> (mục tiêu ≤ 3,5s)');
     h += '<div class="summary-line">' + sp.join(' · ') + ' — ' + sa.n + ' lượt có tách bước</div>';
   }
-  if (mode === 'full') {
+  if (mode === 'full' && currentEvent() === '3x3') {
     h += '<div class="summary-line">Lượt bị gắn cờ 🚩: <b>' + flagged + '</b></div>';
     let goalTxt;
     if (daily.done) goalTxt = 'đã xong';
-    else if (settings.goalType === 'ao5') goalTxt = 'Ao5 dưới ' + fmtTarget(ladderTarget()) + 's: ' + fmtAverageResult(averageOf(modeSolves('full').filter(function (s) { return s.date >= todayStartMs(); }), 5));
-    else goalTxt = 'chuỗi dưới ' + fmtTarget(ladderTarget()) + 's: ' + streakCountIn(modeSolves('full'), ladderTarget()) + '/5';
+    else if (settings.goalType === 'ao5') goalTxt = 'Ao5 dưới ' + fmtTarget(ladderTarget()) + 's: ' + fmtAverageResult(averageOf(modeSolves('full', '3x3').filter(function (s) { return s.date >= todayStartMs(); }), 5));
+    else goalTxt = 'chuỗi dưới ' + fmtTarget(ladderTarget()) + 's: ' + streakCountIn(modeSolves('full', '3x3'), ladderTarget()) + '/5';
     h += '<div class="summary-line">Mục tiêu ngày: <b>' + goalTxt + '</b> · Chuỗi ngày: <b>' + streak.count + '</b></div>';
     h += weeklyChartHTML();
     const wk = weeklyAo100();
@@ -3615,6 +3723,8 @@ function getHintWorker() {
         if (hintCurrentScramble === d.scramble && !$('#hint-modal').classList.contains('hidden')) {
           renderHintBody(d.scramble);
         }
+        // Dòng gợi ý cross nhanh trên scramble cũng dùng kết quả này.
+        if (d.scramble === currentScramble) renderCrossQuick(hintCache[d.scramble]);
       } else if (d.type === 'error') {
         if (hintCurrentScramble === d.scramble && !$('#hint-modal').classList.contains('hidden')) {
           $('#hint-body').innerHTML = '<p class="note">Không tính được gợi ý: ' + escapeHtml(d.message || '') + '</p>';
@@ -3639,7 +3749,7 @@ function openHintPanel(scramble) {
   var mode = settings.mode || 'full';
   // Scramble truyền vào (bài inspection: scramble của lượt vừa giải) thì
   // tin luôn, không cần kiểm tra mode hiện tại.
-  if (!scramble && mode !== 'full' && mode !== 'f2l' && mode !== 'slow') return;
+  if (!scramble && (currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow'))) return;
   var sc = scramble || currentScramble;
   hintCurrentScramble = sc;
   $('#hint-modal').classList.remove('hidden');
@@ -3694,6 +3804,44 @@ function renderHintBody(scramble) {
   $('#hint-body').innerHTML = html;
 }
 
+// --- Gợi ý cross nhanh ngay trên scramble (v3.12): chỉ hiện mặt trước
+// --- (màu) + công thức cross ngắn, tính từ scramble WCA hiện tại — KHÔNG
+// --- xáo lại scramble. Gợi ý chi tiết + F2L vẫn nằm trong panel bấm vào
+// --- scramble như cũ. Worker + cache dùng chung với panel gợi ý.
+let crossQuickFor = null; // scramble đã yêu cầu tính gợi ý nhanh
+function updateCrossQuick() {
+  const el = $('#cross-quick');
+  if (!el) return;
+  const m = settings.mode || 'full';
+  if (currentEvent() !== '3x3' || (m !== 'full' && m !== 'f2l' && m !== 'slow')) {
+    el.classList.add('hidden');
+    el.innerHTML = '';
+    crossQuickFor = null;
+    return;
+  }
+  el.classList.remove('hidden');
+  const cached = hintCache[currentScramble];
+  if (cached) { renderCrossQuick(cached); return; }
+  el.innerHTML = '⏳ Đang tính gợi ý cross…';
+  if (crossQuickFor !== currentScramble) {
+    crossQuickFor = currentScramble;
+    const w = getHintWorker();
+    if (w) { hintReqId++; w.postMessage({ type: 'solve', id: hintReqId, scramble: currentScramble }); }
+  }
+}
+function renderCrossQuick(cached) {
+  const el = $('#cross-quick');
+  if (!el) return;
+  const frontName = cached.front || 'xanh lá';
+  const frontColor = { 'xanh lá': '#2e9e4f', 'cam': '#f58220', 'xanh dương': '#2563eb', 'đỏ': '#e53935' }[frontName] || '#2e9e4f';
+  const c = cached.cross;
+  if (!c || c.len === 0) {
+    el.innerHTML = '➕ Cross: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> — đã xong sẵn';
+  } else {
+    el.innerHTML = '➕ Cross: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> · <span class="hint-alg">' + escapeHtml(c.moves.join(' ')) + '</span> (' + c.len + ' bước)';
+  }
+}
+
 /* =====================================================================
    PHẦN 5D: LUYỆN TẬP SUB-10 (v3.6) — 5 bài tập theo thiết kế của Claude
    (21/11/2026). Mỗi bài là 1 phiên 10 lượt; chọn thẻ thì đặt mode +
@@ -3725,8 +3873,8 @@ const TRACK_NAMES = { cf: 'Cross+F2L', ll: 'LL', full: 'Ao12 Full' };
 // Chuỗi đo của 1 bậc thang, dạng mảng {time} để dùng lại averageOf /
 // streakCountIn. CF/LL lấy từ tách bước ở lượt Full.
 function trackSeries(track) {
-  if (track === 'full') return modeSolves('full');
-  return splitSeries(modeSolves('full'), track === 'cf' ? 'f2l' : 'll');
+  if (track === 'full') return modeSolves('full', '3x3');
+  return splitSeries(modeSolves('full', '3x3'), track === 'cf' ? 'f2l' : 'll');
 }
 function trackAo12(track) { return averageOf(trackSeries(track), 12); }
 function trackStreak5(track) {
@@ -3805,6 +3953,8 @@ function startDrill(id, recogType) {
     showRecog();
     return;
   }
+  // Bài tập sub-10 là của 3x3: đang ở 2x2 thì chuyển về 3x3 trước.
+  if (currentEvent() !== '3x3') { settings.event = '3x3'; saveSettings(); renderEventChips(); }
   // Bài inspection cần đo thời gian cross: tự bật Tách bước.
   if (id === 'inspect' && !settings.splitMode) {
     settings.splitMode = true;
@@ -3857,10 +4007,10 @@ function endSession() {
   } else {
     stats = sessionStats(activeSessionSolves(), a.marks);
     if (a.drill === 'f2l') {
-      const r = averageOf(modeSolves('f2l'), 12);
+      const r = averageOf(modeSolves('f2l', '3x3'), 12);
       ctx.ao12 = r.status === 'ok' ? r.value : null;
     } else if (a.drill === 'full') {
-      const r = averageOf(modeSolves('full'), 12);
+      const r = averageOf(modeSolves('full', '3x3'), 12);
       ctx.ao12 = r.status === 'ok' ? r.value : null;
       const t = ladderTargetFor('full', training.rungs.full);
       ctx.targetMs = (t === null ? null : t * 1000);
@@ -3976,7 +4126,7 @@ function renderRecogSessionLine() {
 // Bài nên tập hôm nay — cùng ngưỡng với todaySuggestion().
 // Chưa có dữ liệu tách bước thì mặc định slow solve (bài ưu tiên nhất).
 function suggestedDrill() {
-  const sa = splitsAvg(modeSolves('full').slice(-20));
+  const sa = splitsAvg(modeSolves('full', '3x3').slice(-20));
   if (!sa) return 'slow';
   if (sa.f2l !== null && sa.f2l > 7000) return 'slow';
   if (sa.ll !== null && sa.ll > 4000) return 'recog';
@@ -3991,11 +4141,11 @@ function drillMetricLine(id) {
       (training.slowBpm > SLOW_BPM_MIN ? ' <button data-slow-reset="1">↩ về 60</button>' : '');
   }
   if (id === 'inspect') {
-    const sa = splitsAvg(modeSolves('full').slice(-20));
+    const sa = splitsAvg(modeSolves('full', '3x3').slice(-20));
     return 'Cross trung bình (20 lượt gần nhất): <b>' + (sa && sa.cross !== null ? fmt(sa.cross) : 'chưa có') + '</b>';
   }
   if (id === 'f2l') {
-    const r = averageOf(modeSolves('f2l'), 12);
+    const r = averageOf(modeSolves('f2l', '3x3'), 12);
     return 'Ao12 F2L hiện tại: <b>' + (r.status === 'ok' ? fmtAvg(r.value) : 'chưa đủ 12 lượt') + '</b>';
   }
   if (id === 'recog') {
@@ -4004,7 +4154,7 @@ function drillMetricLine(id) {
     const avg = function (arr) { return arr.length ? (meanOf(arr.map(function (r) { return r.t; })) / 1000).toFixed(2) + 's' : 'chưa có'; };
     return 'Nhận diện PLL trung bình: <b>' + avg(pll) + '</b> · OLL: <b>' + avg(oll) + '</b>';
   }
-  const r = averageOf(modeSolves('full'), 12);
+  const r = averageOf(modeSolves('full', '3x3'), 12);
   return 'Ao12 Full hiện tại: <b>' + (r.status === 'ok' ? fmtAvg(r.value) : 'chưa đủ 12 lượt') + '</b>';
 }
 function renderTraining() {
@@ -4114,7 +4264,7 @@ document.addEventListener('pointerdown', function (e) {
     playKeyClick();
   }
   lpStopFired = false;
-  if (phase !== 'running' || !settings.splitMode || (settings.mode || 'full') !== 'full') return;
+  if (phase !== 'running' || !settings.splitMode || currentEvent() !== '3x3' || !splitAllowedMode()) return;
   if (modalOpen() || inputFocused()) return;
   lpStopTimer = setTimeout(function () {
     lpStopFired = true;
@@ -4187,6 +4337,7 @@ $('#schedule-box').addEventListener('click', function (e) {
 $('#nav-timer').addEventListener('click', showTimer);
 $('#nav-training').addEventListener('click', showTraining);
 $('#nav-recog').addEventListener('click', showRecog);
+$('#nav-video').addEventListener('click', showVideo);
 $('#nav-settings').addEventListener('click', openSettings);
 // Nút trong banner phiên tập (banner vẽ lại mỗi lần nên dùng ủy quyền).
 $('#training-banner').addEventListener('click', function (e) {
@@ -4259,13 +4410,13 @@ $('#hint-close').addEventListener('click', closeHintPanel);
 // (bấm giờ bình thường — scramble đó không có cross để gợi ý).
 $('#scramble').addEventListener('pointerup', function (e) {
   var mode = settings.mode || 'full';
-  if (phase === 'running' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow')) return;
+  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow')) return;
   e.stopPropagation();
   openHintPanel();
 });
 $('#scramble').addEventListener('pointerdown', function (e) {
   var mode = settings.mode || 'full';
-  if (phase === 'running' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow')) return;
+  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow')) return;
   e.stopPropagation();
 });
 $('#btn-recog-new').addEventListener('click', recogNewCase);
@@ -4301,6 +4452,8 @@ document.addEventListener('pointerdown', function (e) {
 document.addEventListener('click', function (e) {
   const chip = e.target.closest('[data-mode]');
   if (chip) setMode(chip.dataset.mode);
+  const evChip = e.target.closest('[data-event]');
+  if (evChip) setEvent(evChip.dataset.event);
 });
 $('#settings-close').addEventListener('click', closeSettings);
 $('#btn-backup-export').addEventListener('click', exportBackup);
@@ -4442,9 +4595,13 @@ $('#set-bpm').value = settings.metronomeBpm || 120;
 $('#set-hidetime').checked = !!settings.hideTime;
 $('#set-sounds').checked = settings.recordSounds !== false;
 if (!settings.mode) settings.mode = 'full';
-// Kế hoạch slow turning 2 tháng (v3.7): đang trong hạn thì mở app là Slow.
-if (slowPlanActive()) settings.mode = 'slow';
+if (!settings.event) settings.event = '3x3';
+// 2x2 không có F2L/OLL/PLL: ép về Full.
+if (settings.event === '2x2' && (settings.mode === 'f2l' || settings.mode === 'oll' || settings.mode === 'pll')) settings.mode = 'full';
+// Kế hoạch slow turning 2 tháng (v3.7): đang trong hạn thì mở app là Slow (chỉ 3x3).
+if (slowPlanActive() && settings.event === '3x3') settings.mode = 'slow';
 currentScramble = generateScrambleFor(settings.mode);
+renderEventChips();
 renderModeChips('timer');
 renderToggles();
 renderTimer();

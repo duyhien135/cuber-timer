@@ -98,6 +98,9 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
+            // Ban 4: cho phep phat video an mung co tieng ma khong can cu chi
+            // cham (mac dinh WebView chan autoplay co tieng -> video khong hien).
+            settings.mediaPlaybackRequiresUserGesture = false
             settings.domStorageEnabled = true // localStorage luu lich su luot giai
             settings.setSupportZoom(false)
             settings.builtInZoomControls = false

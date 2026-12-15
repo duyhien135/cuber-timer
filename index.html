@@ -1386,7 +1386,7 @@ function renderSlowPlanBanner() {
   if (d >= 1 && d <= SLOW_PLAN_DAYS) {
     el.classList.remove('hidden', 'done');
     el.innerHTML = '<div class="slow-day">ngày thứ ' + d + '...</div>' +
-      '<div class="slow-sub">Slow turning 2 tháng — còn ' + (SLOW_PLAN_DAYS - d) + ' ngày nữa</div>';
+      '<div class="slow-sub">Slow turning 2 tháng — còn ' + (SLOW_PLAN_DAYS - d) + ' ngày nữa · Full đã mở khóa</div>';
   } else if (d > SLOW_PLAN_DAYS) {
     el.classList.remove('hidden');
     el.classList.add('done');
@@ -2873,11 +2873,8 @@ function setEvent(ev) {
 }
 function setMode(mode) {
   if (phase !== 'idle') return; // đang bấm giờ thì không đổi chế độ
-  // Kế hoạch slow turning: chưa hết 60 ngày thì khóa Full, giữ ở Slow (chỉ 3x3).
-  if (mode === 'full' && currentEvent() === '3x3' && slowPlanActive()) {
-    alert('Bạn chưa hoàn thành hạn 2 tháng slow turning, quay lại Slow nhé!');
-    mode = 'slow';
-  }
+  // Bản 6: Full đã mở khóa hẳn theo yêu cầu của cậu, không còn khóa
+  // theo kế hoạch slow turning nữa.
   // 2x2 không có F2L/OLL/PLL: ép về Full.
   if (currentEvent() === '2x2' && (mode === 'f2l' || mode === 'oll' || mode === 'pll')) mode = 'full';
   settings.mode = mode;
@@ -3853,6 +3850,32 @@ function solveF2LPair(state) {
   return best;
 }
 
+// ---------- X-cross tối ưu ----------
+// Lời giải ngắn nhất hoàn thành cross + 1 cặp F2L từ trạng thái xáo.
+// idaPair dùng heuristic max(khoảng cách cặp, khoảng cách cross) và mục
+// tiêu h=0 (cặp đúng slot + cross đúng) nên chạy thẳng từ trạng thái
+// xáo cho đúng X-cross tối ưu của slot đó. Thử 4 slot, chọn ngắn nhất;
+// hoà độ dài thì ít B+D, ít L, rồi thứ tự slot FR/FL/BR/BL.
+var XCROSS_MAX_DEPTH = 11;
+var XCROSS_NODE_CAP = 600000;
+function solveXCross(state) {
+  buildPairTables();
+  buildCrossTable();
+  var best = null;
+  for (var si = 0; si < 4; si++) {
+    var limit = best ? best.len : XCROSS_MAX_DEPTH;
+    if (pairSearchHeuristic(state, si) > limit) continue;
+    var sol = idaPair(state, si, limit, XCROSS_NODE_CAP);
+    if (!sol) continue;
+    var cand = { slot: F2L_SLOTS[si].name, slotIdx: si, moves: sol, len: sol.length,
+                 db: countDB(sol), lc: countL(sol) };
+    if (!best || cand.len < best.len ||
+        (cand.len === best.len && (cand.db < best.db ||
+        (cand.db === best.db && cand.lc < best.lc)))) best = cand;
+  }
+  return best;
+}
+
 // ---------- API chính ----------
 // 4 phép đổi nhãn σ_k (mặt trong khung A -> mặt trong khung B_k).
 // Cả 4 đều là xoay 180° nên tự nghịch đảo (σ_k^-1 = σ_k) — dùng để dịch
@@ -3932,11 +3955,25 @@ function solveHints(scramble) {
   }
   var s1 = best.cross.moves.length ? applyAlg(best.s0, best.cross.moves.join(' ')) : best.s0;
   var pair = solveF2LPair(s1);
+  // X-cross: thử cả 4 mặt trước, chọn ngắn nhất; hoà thì ít B+D, ít L,
+  // rồi thứ tự mặt xanh lá, cam, xanh dương, đỏ.
+  var xbest = null;
+  for (var xk = 0; xk < 4; xk++) {
+    var xs0 = applyAlg(solvedState(), relabelAlg(scramble, FRONT_FACES[xk].map));
+    var xc = solveXCross(xs0);
+    if (!xc) continue;
+    var xcand = { k: xk, slot: xc.slot, moves: xc.moves, len: xc.len, db: xc.db, lc: xc.lc };
+    if (!xbest || xcand.len < xbest.len ||
+        (xcand.len === xbest.len && (xcand.db < xbest.db ||
+        (xcand.db === xbest.db && xcand.lc < xbest.lc)))) xbest = xcand;
+  }
   return {
     front: FRONT_FACES[best.k].name,
     frontIndex: best.k,
     cross: { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts },
-    pair: pair ? { slot: pair.slot, moves: pair.moves, len: pair.len } : null
+    pair: pair ? { slot: pair.slot, moves: pair.moves, len: pair.len } : null,
+    xcross: xbest ? { front: FRONT_FACES[xbest.k].name, frontIndex: xbest.k,
+                      slot: xbest.slot, moves: xbest.moves, len: xbest.len } : null
   };
 }
 
@@ -3946,7 +3983,7 @@ self.onmessage = function (e) {
   if (d.type !== 'solve' || typeof d.scramble !== 'string') return;
   try {
     var r = solveHints(d.scramble);
-    self.postMessage({ type: 'result', id: d.id, scramble: d.scramble, front: r.front, frontIndex: r.frontIndex, cross: r.cross, pair: r.pair });
+    self.postMessage({ type: 'result', id: d.id, scramble: d.scramble, front: r.front, frontIndex: r.frontIndex, cross: r.cross, pair: r.pair, xcross: r.xcross });
   } catch (err) {
     self.postMessage({ type: 'error', id: d.id, scramble: d.scramble, message: String((err && err.message) || err) });
   }
@@ -3966,7 +4003,7 @@ function getHintWorker() {
     hintWorker.onmessage = function (e) {
       var d = e.data || {};
       if (d.type === 'result') {
-        hintCache[d.scramble] = { front: d.front, frontIndex: d.frontIndex, cross: d.cross, pair: d.pair };
+        hintCache[d.scramble] = { front: d.front, frontIndex: d.frontIndex, cross: d.cross, pair: d.pair, xcross: d.xcross };
         if (hintCurrentScramble === d.scramble && !$('#hint-modal').classList.contains('hidden')) {
           renderHintBody(d.scramble);
         }
@@ -4047,6 +4084,11 @@ function renderHintBody(scramble) {
   } else {
     html += '<div class="hint-sec"><b>🧩 Cặp F2L tiếp theo — slot ' + escapeHtml(p.slot) + ' (' + p.len + ' bước):</b><div class="hint-alg">' + escapeHtml(p.moves.join(' ')) + '</div></div>';
   }
+  var xc2 = cached.xcross;
+  if (xc2) {
+    var xc2Color = { 'xanh lá': '#2e9e4f', 'cam': '#f58220', 'xanh dương': '#2563eb', 'đỏ': '#e53935' }[xc2.front] || '#2e9e4f';
+    html += '<div class="hint-sec"><b>✖️ X-cross tối ưu — mặt trước <span class="front-swatch" style="background:' + xc2Color + '"></span> ' + escapeHtml(xc2.front) + ', cặp ' + escapeHtml(xc2.slot) + ' (' + xc2.len + ' bước):</b><div class="hint-alg">' + escapeHtml(xc2.moves.join(' ')) + '</div></div>';
+  }
   html += '<p class="note">Gợi ý tính từ scramble hiện tại. Mặt trước được chọn để cross dễ xoay nhất (ít nước B/D, nhiều nước R/U/F). Đóng panel rồi bấm giờ như bình thường.</p>';
   $('#hint-body').innerHTML = html;
 }
@@ -4082,11 +4124,19 @@ function renderCrossQuick(cached) {
   const frontName = cached.front || 'xanh lá';
   const frontColor = { 'xanh lá': '#2e9e4f', 'cam': '#f58220', 'xanh dương': '#2563eb', 'đỏ': '#e53935' }[frontName] || '#2e9e4f';
   const c = cached.cross;
+  let html;
   if (!c || c.len === 0) {
-    el.innerHTML = '➕ Cross: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> — đã xong sẵn';
+    html = '➕ Cross: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> — đã xong sẵn';
   } else {
-    el.innerHTML = '➕ Cross: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> · <span class="hint-alg">' + escapeHtml(c.moves.join(' ')) + '</span> (' + c.len + ' bước)';
+    html = '➕ Cross: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> · <span class="hint-alg">' + escapeHtml(c.moves.join(' ')) + '</span> (' + c.len + ' bước)';
   }
+  // Dòng X-cross tối ưu ngay dưới dòng Cross (bản 6).
+  const xc = cached.xcross;
+  if (xc) {
+    const xcColor = { 'xanh lá': '#2e9e4f', 'cam': '#f58220', 'xanh dương': '#2563eb', 'đỏ': '#e53935' }[xc.front] || '#2e9e4f';
+    html += '<br>✖️ X-cross: <span class="front-swatch" style="background:' + xcColor + '"></span> <b>' + escapeHtml(xc.front) + '</b> · cặp ' + escapeHtml(xc.slot) + ' · <span class="hint-alg">' + escapeHtml(xc.moves.join(' ')) + '</span> (' + xc.len + ' bước)';
+  }
+  el.innerHTML = html;
 }
 
 /* =====================================================================
@@ -4152,7 +4202,7 @@ document.addEventListener('touchend', function (e) {
 }, { passive: true });
 
 window.addEventListener('keydown', function (e) {
-  if (e.key === 'Escape') { closeDetail(); closeSettings(); closeSummary(); closeHintPanel(); hideGoalOverlay(); return; }
+  if (e.key === 'Escape') { closeDetail(); closeSettings(); closeSummary(); closeHintPanel(); hideGoalOverlay(); if (phase === 'inspecting') cancelTiming(); return; }
   if (inputFocused() || modalOpen()) return;
   // Màn Nhận diện, chế độ Luyện alg: Space là nút chính theo từng giai đoạn
   // (setup -> chạy luôn; đang chạy -> dừng).
@@ -4420,8 +4470,7 @@ if (!settings.mode) settings.mode = 'full';
 if (!settings.event) settings.event = '3x3';
 // 2x2 không có F2L/OLL/PLL: ép về Full.
 if (settings.event === '2x2' && (settings.mode === 'f2l' || settings.mode === 'oll' || settings.mode === 'pll')) settings.mode = 'full';
-// Kế hoạch slow turning 2 tháng (v3.7): đang trong hạn thì mở app là Slow (chỉ 3x3).
-if (slowPlanActive() && settings.event === '3x3') settings.mode = 'slow';
+// Bản 6: Full mở khóa hẳn, mở app giữ nguyên mode đã lưu.
 currentScramble = generateScrambleFor(settings.mode);
 renderEventChips();
 renderModeChips('timer');

@@ -51,7 +51,7 @@
   .cross-quick { text-align: center; font-size: 13px; color: #555; margin: 0 0 6px; line-height: 1.6; }
   /* Nền ăn mừng v3.13: video Gohan hét phủ toàn màn hình, nằm dưới nội dung. */
   .celebrate-video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; background: #000; }
-  #timer-view, #history-view, #recog-view, #video-view { position: relative; z-index: 1; }
+  #timer-view, #history-view, #recog-view, #video-view, #coll-view { position: relative; z-index: 1; }
   /* Bản 4: bỏ lớp phủ trắng khi phát video ăn mừng (làm mờ video); nền trong suốt. */
   body.celebrating { background: transparent; }
   .cross-quick .hint-alg { display: inline; font-size: 14px; }
@@ -269,6 +269,19 @@
   #recog-view.alg-mode #recog-clock { order: 10; }
   #recog-view.alg-mode #recog-answer { order: 11; }
   #recog-view.alg-mode .recog-btns { order: 12; }
+
+  /* ---- Màn hình COLL ---- */
+  #coll-view { padding: calc(28px + env(safe-area-inset-top, 0px)) 16px 80px; max-width: 860px; margin: 0 auto; width: 100%; }
+  .coll-note { font-size: 13px; color: var(--muted); line-height: 1.55; margin: 6px 0 14px; }
+  .coll-group { font-size: 17px; font-weight: 700; margin: 20px 0 8px; }
+  .coll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .coll-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; }
+  .coll-name { font-weight: 700; font-size: 15px; margin-bottom: 6px; }
+  .coll-net { display: inline-block; margin: 2px auto 6px; }
+  .coll-net .net-row { display: flex; justify-content: center; }
+  .coll-net .st { width: 17px; height: 17px; margin: 1px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.18); }
+  .coll-net .st.blank { background: transparent !important; border-color: transparent; }
+  .coll-alg { font-family: 'SF Mono', Consolas, monospace; font-size: 13px; line-height: 1.5; word-break: break-word; }
   /* Banner mốc ngày kế hoạch slow turning 2 tháng (v3.7). */
   .slow-plan-banner { margin: 10px 16px 0; background: #fff3e0; border: 2px solid #ff9800; border-radius: 12px; padding: 10px 14px; text-align: center; }
   .slow-plan-banner .slow-day { font-size: 20px; font-weight: 700; color: #e65100; }
@@ -452,6 +465,14 @@
   <div id="recog-slow" class="recog-slow"></div>
 </div>
 
+
+<!-- ================= MÀN HÌNH COLL ================= -->
+<div id="coll-view" class="hidden">
+  <h2 class="recog-title">🧩 COLL — 42 công thức</h2>
+  <p class="coll-note">Dùng khi cạnh tầng cuối đã đúng hướng (chữ thập vàng xong): 1 công thức giải luôn hướng + vị trí 4 góc, còn lại PLL chỉ cạnh (Ua, Ub, H, Z) hoặc skip. Hình vẽ nhìn từ trên, vàng ở trên, mặt trước là xanh lá; giữ cube đúng như hình rồi làm công thức. COLL chuẩn có 40 case (nhóm H chỉ 4 case), cộng 2 case góc đã đúng hướng ở cuối cho đủ 42. Học L, U, T, Pi, H trước; Sune/Antisune để sau vì chậm hơn OLL + PLL thường. Công thức lấy từ SpeedCubeDB, đã kiểm chứng bằng mô hình cube.</p>
+  <div id="coll-list"></div>
+</div>
+
 <!-- ================= THANH ĐIỀU HƯỚNG DƯỚI ================= -->
 <nav class="bottomnav hide-while-running">
   <button id="nav-timer" class="active">⏱<small>Timer</small></button>
@@ -502,6 +523,7 @@
     <div class="modal-row">
       <button id="btn-open-recog">🧩 Nhận diện / luyện alg</button>
       <button id="btn-open-video">🎬 Video hay</button>
+      <button id="btn-open-coll">🧩 COLL (42 công thức)</button>
     </div>
     <div class="modal-row">
       <button id="btn-backup-export">💾 Sao lưu (xuất JSON)</button>
@@ -2631,6 +2653,7 @@ function showVideo() {
   $('#timer-view').classList.add('hidden');
   $('#recog-view').classList.add('hidden');
   $('#history-view').classList.add('hidden');
+  $('#coll-view').classList.add('hidden');
   $('#video-view').classList.remove('hidden');
   setNav('video');
 }
@@ -2642,6 +2665,7 @@ function showHistory() {
   $('#timer-view').classList.add('hidden');
   $('#recog-view').classList.add('hidden');
   $('#video-view').classList.add('hidden');
+  $('#coll-view').classList.add('hidden');
   $('#history-view').classList.remove('hidden');
   setNav('history');
   renderHistory();
@@ -2652,6 +2676,7 @@ function showTimer() {
   $('#history-view').classList.add('hidden');
   $('#recog-view').classList.add('hidden');
   $('#video-view').classList.add('hidden');
+  $('#coll-view').classList.add('hidden');
   $('#timer-view').classList.remove('hidden');
   setNav('timer');
   renderTimer();
@@ -2662,9 +2687,55 @@ function showRecog() {
   $('#timer-view').classList.add('hidden');
   $('#history-view').classList.add('hidden');
   $('#video-view').classList.add('hidden');
+  $('#coll-view').classList.add('hidden');
   $('#recog-view').classList.remove('hidden');
   setNav('recog');
   renderRecog();
+}
+
+// --- COLL: 40 case chuẩn + 2 case góc đã đúng hướng. Hình 'd' là lưới 5x5
+// nhìn từ trên (vàng trên, xanh lá trước) của trạng thái trước khi làm alg.
+const COLL_LIST = [{"g": "L", "n": "L 1", "a": "y' R U R' U R U' R' U R U' R' U R U2 R'", "d": ".YOR./RBYYG/GYYYB/BYYOY/.ORG."}, {"g": "L", "n": "L 2", "a": "R' U2 R' D' R U2 R' D R2", "d": ".YBR./RBYYG/OYYYR/OYYBY/.GGO."}, {"g": "L", "n": "L 3", "a": "y R U2 R D R' U2 R D' R2", "d": ".YRB./OGYYR/BYYYG/BYYGY/.OOR."}, {"g": "L", "n": "L 4", "a": "y2 R2 D R' U R D' R' U' R'", "d": ".YGG./BOYYO/RYYYO/GYYRY/.RBB."}, {"g": "L", "n": "L 5", "a": "y2 F' r U R' U' r' F R", "d": ".YGG./RBYYO/RYYYO/BYYGY/.OBR."}, {"g": "L", "n": "L 6", "a": "y' R' U' R U R' F' R U R' U' R' F R2", "d": ".YOB./GRYYR/BYYYR/OYYBY/.GGO."}, {"g": "U", "n": "U 1", "a": "R' U' R U' R' U2 R2 U R' U R U2 R'", "d": ".YOY./BOYRB/BYYYG/OYYYR/.GRG."}, {"g": "U", "n": "U 2", "a": "R' F R U' R' U' R U R' F' R U R' U' R' F R F' R", "d": ".YOY./RBYBO/BYYYR/OYYYR/.GGG."}, {"g": "U", "n": "U 3", "a": "y2 R2 D R' U2 R D' R' U2 R'", "d": ".YGY./OGYRB/RYYYO/GYYYO/.RBB."}, {"g": "U", "n": "U 4", "a": "F R U' R' U R U R' U R U' R' F'", "d": ".YBY./GRYOG/RYYYO/BYYYB/.OGR."}, {"g": "U", "n": "U 5", "a": "R2 D' R U2 R' D R U2 R", "d": ".YBY./GRYBO/OYYYR/OYYYB/.GGR."}, {"g": "U", "n": "U 6", "a": "R' U2 R F U' R' U' R U F'", "d": ".YGY./BOYOG/RYYYB/RYYYR/.BOG."}, {"g": "T", "n": "T 1", "a": "R U2 R' U' R U' R2 U2 R U R' U R", "d": ".OOR./YBYBY/BYYYG/OYYYR/.GRG."}, {"g": "T", "n": "T 2", "a": "R' U R U2 R' L' U R U' L", "d": ".GRG./YOYRY/GYYYO/RYYYO/.BBB."}, {"g": "T", "n": "T 3", "a": "y l' U' L U R U' r' F", "d": ".RRB./YGYOY/BYYYG/RYYYG/.BOO."}, {"g": "T", "n": "T 4", "a": "y2 F R U R' U' R U' R' U' R U R' F'", "d": ".OGR./YBYBY/OYYYR/GYYYG/.RBO."}, {"g": "T", "n": "T 5", "a": "y' r U R' U' r' F R F'", "d": ".BOO./YRYGY/GYYYB/GYYYO/.RRB."}, {"g": "T", "n": "T 6", "a": "R' U R2 D r' U2 r D' R2 U' R", "d": ".BOB./YRYOY/BYYYG/GYYYG/.RRO."}, {"g": "Pi", "n": "Pi 1", "a": "R U2 R2 U' R2 U' R2 U2 R", "d": ".ROY./YGYOG/GYYYR/YBYOB/.RBY."}, {"g": "Pi", "n": "Pi 2", "a": "R' F2 R U2 R U2 R' F2 U' R U' R'", "d": ".RGY./YGYRB/OYYYB/YOYGO/.BRY."}, {"g": "Pi", "n": "Pi 3", "a": "R' U' F' R U R' U' R' F R2 U2 R' U2 R", "d": ".ORY./YBYGR/GYYYO/YGYBR/.OBY."}, {"g": "Pi", "n": "Pi 4", "a": "R U R' U' R' F R2 U R' U' R U R' U' F'", "d": ".GBY./YOYBO/OYYYR/YBYRG/.RGY."}, {"g": "Pi", "n": "Pi 5", "a": "R U' L' U R' U L U L' U L", "d": ".GRY./YOYRB/GYYYO/YOYRG/.BBY."}, {"g": "Pi", "n": "Pi 6", "a": "R U D' R U R' D R2 U' R' U' R2 U2 R", "d": ".ORY./YBYOG/GYYYO/YBYRG/.RBY."}, {"g": "H", "n": "H 1", "a": "R U R' U R U' R' U R U2 R'", "d": ".ORR./YBYBY/BYYYO/YGYGY/.OGR."}, {"g": "H", "n": "H 2", "a": "F R U' R' U R U2 R' U' R U R' U' F'", "d": ".GBG./YOYRY/RYYYO/YBYBY/.RGO."}, {"g": "H", "n": "H 3", "a": "R U R' U R U L' U R' U' L", "d": ".OGG./YBYRY/BYYYO/YGYRY/.ORB."}, {"g": "H", "n": "H 4", "a": "y F R U R' U' R U R' U' R U R' U' F'", "d": ".ORO./YBYGY/BYYYG/YBYGY/.ROR."}, {"g": "Sune", "n": "S 1", "a": "R U R' U R U2 R'", "d": ".YOO./GRYGY/RYYYB/RYYOB/.BGY."}, {"g": "Sune", "n": "S 2", "a": "L' U2 L U2 R U' L' U L R'", "d": ".YOO./BOYGY/RYYYB/GYYBR/.RGY."}, {"g": "Sune", "n": "S 3", "a": "L' R U R' U' L U2 R U2 R'", "d": ".YOR./OGYBY/RYYYB/GYYOB/.RGY."}, {"g": "Sune", "n": "S 4", "a": "y' R U R' U R U' R D R' U' R D' R2", "d": ".YRR./BOYBY/GYYYO/GYYGO/.RBY."}, {"g": "Sune", "n": "S 5", "a": "R U' L' U R' U' L", "d": ".YOO./RBYGY/GYYYB/GYYOB/.RRY."}, {"g": "Sune", "n": "S 6", "a": "F' R U2 R' U2 R' F2 R U R U' R' F'", "d": ".YRG./OGYRY/BYYYO/BYYBR/.OGY."}, {"g": "Antisune", "n": "AS 1", "a": "R' U' R U' R' U2 R", "d": ".GBY./RYYOG/RYYYG/BRYBY/.YOO."}, {"g": "Antisune", "n": "AS 2", "a": "y R' U' R U' R' U R' D' R U R' D R2", "d": ".RGY./BYYBO/BYYYO/GOYGY/.YRR."}, {"g": "Antisune", "n": "AS 3", "a": "U2 R2 D r' U2 r D' R2 U' R U' R'", "d": ".RBY./BYYOG/RYYYG/OBYGY/.YOR."}, {"g": "Antisune", "n": "AS 4", "a": "R' U' R U R' F R U R' U' R' F' R2", "d": ".ORY./GYYBO/OYYYG/BRYGY/.YBR."}, {"g": "Antisune", "n": "AS 5", "a": "R' U L U' R U L'", "d": ".RRY./BYYOG/BYYYG/RGYBY/.YOO."}, {"g": "Antisune", "n": "AS 6", "a": "R U' R' U2 R U' R' U2 R' D' R U R' D R", "d": ".BBY./OYYOG/GYYYR/BRYGY/.YOR."}, {"g": "Góc đã đúng hướng", "n": "Đổi 2 góc kề (Aa)", "a": "x R' U R' D2 R U' R' D2 R2 x'", "d": ".RBR./BYYYG/OYYYR/OYYYO/.GGB."}, {"g": "Góc đã đúng hướng", "n": "Đổi 2 góc chéo (Y)", "a": "F R U' R' U' R U R' F' R U R' U' R' F R F'", "d": ".GOB./RYYYR/BYYYR/OYYYO/.GGB."}];
+
+let collRendered = false;
+function renderColl() {
+  if (collRendered) return;
+  collRendered = true;
+  let h = '', group = '';
+  for (let i = 0; i < COLL_LIST.length; i++) {
+    const c = COLL_LIST[i];
+    if (c.g !== group) {
+      if (group) h += '</div>';
+      group = c.g;
+      h += '<div class="coll-group">' + escapeHtml(group) + '</div><div class="coll-grid">';
+    }
+    h += '<div class="coll-card"><div class="coll-name">' + escapeHtml(c.n) + '</div><div class="coll-net">';
+    const rows = c.d.split('/');
+    for (let r = 0; r < rows.length; r++) {
+      h += '<div class="net-row">';
+      for (let k = 0; k < rows[r].length; k++) {
+        const ch = rows[r].charAt(k);
+        if (ch === '.') h += '<div class="st blank"></div>';
+        else h += '<div class="st" style="background:' + FACE_COLORS[ch] + '"></div>';
+      }
+      h += '</div>';
+    }
+    h += '</div><div class="coll-alg">' + escapeHtml(c.a) + '</div></div>';
+  }
+  if (group) h += '</div>';
+  $('#coll-list').innerHTML = h;
+}
+function showColl() {
+  cancelTiming();
+  algCancel();
+  currentView = 'coll';
+  $('#timer-view').classList.add('hidden');
+  $('#history-view').classList.add('hidden');
+  $('#video-view').classList.add('hidden');
+  $('#recog-view').classList.add('hidden');
+  $('#coll-view').classList.remove('hidden');
+  setNav('coll');
+  renderColl();
 }
 // --- Gợi ý bài hôm nay theo F2L/LL/pause trung bình (20 lượt Full gần nhất).
 function todaySuggestion() {
@@ -4244,6 +4315,7 @@ $('#nav-stats').addEventListener('click', openSummary);
 $('#btn-settings-top').addEventListener('click', openSettings);
 $('#btn-open-recog').addEventListener('click', function () { closeSettings(); showRecog(); });
 $('#btn-open-video').addEventListener('click', function () { closeSettings(); showVideo(); });
+$('#btn-open-coll').addEventListener('click', function () { closeSettings(); showColl(); });
 $('#set-split').addEventListener('change', function (e) {
   settings.splitMode = e.target.checked;
   saveSettings();

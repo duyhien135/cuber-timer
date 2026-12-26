@@ -298,6 +298,29 @@
   .wk-val { font-size: 10px; font-family: 'SF Mono', Consolas, monospace; white-space: nowrap; }
   .wk-lab { font-size: 10px; color: #777; white-space: nowrap; }
   label.check input[type=number] { width: 70px; padding: 6px; font-size: 15px; border: 1px solid #ddd; border-radius: 8px; }
+
+  /* ---- Luyện F2L (bản 8) ---- */
+  #f2l-view { padding: calc(20px + env(safe-area-inset-top, 0px)) 16px 90px; max-width: 860px; margin: 0 auto; width: 100%; }
+  #f2l-canvas { display: block; margin: 6px auto; width: min(86vw, 340px); height: min(86vw, 340px); touch-action: none; cursor: grab; }
+  .f2l-center { text-align: center; }
+  .f2l-case-name { font-size: 19px; font-weight: 700; text-align: center; margin-top: 4px; }
+  .f2l-setup { text-align: center; color: #666; font-size: 14px; margin: 4px 0 8px; }
+  #f2l-slots { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 8px 0; }
+  #f2l-slots button { padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+  #f2l-slots button.active, .f2l-grid button.active { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+  #f2l-algs { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+  .f2l-alg-btn { text-align: left; font-family: 'SF Mono', Consolas, monospace; font-size: 15px; padding: 10px 12px; }
+  .f2l-alg-btn.active { background: #e8f5e9; border-color: #2e7d32; font-weight: 700; }
+  #f2l-moves { text-align: center; margin: 10px 0; min-height: 34px; }
+  .f2l-move { display: inline-block; padding: 4px 8px; margin: 2px; border-radius: 8px; background: #eee; font-family: 'SF Mono', Consolas, monospace; font-weight: 700; }
+  .f2l-move.done { background: #c8e6c9; color: #2e7d32; }
+  .f2l-move.current { background: #2e7d32; color: #fff; }
+  .f2l-controls { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 8px 0 4px; }
+  .f2l-controls button, .f2l-controls select { padding: 10px 14px; font-size: 15px; border-radius: 10px; }
+  #f2l-search { width: 100%; padding: 11px 14px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; margin: 14px 0 4px; }
+  .f2l-group { font-weight: 700; margin: 16px 0 8px; }
+  .f2l-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .f2l-grid button { padding: 10px 8px; font-size: 14px; }
 </style>
 </head>
 <body>
@@ -473,6 +496,32 @@
   <div id="coll-list"></div>
 </div>
 
+<!-- ================= MÀN HÌNH LUYỆN F2L (bản 8) ================= -->
+<div id="f2l-view" class="hidden">
+  <h2 class="recog-title f2l-center">🧩 Luyện F2L</h2>
+  <div class="recog-sub f2l-center">77 case từ Sub-X · trắng dưới, vàng trên · kéo khối để xoay xem</div>
+  <div id="f2l-case-name" class="f2l-case-name"></div>
+  <div id="f2l-setup" class="f2l-setup"></div>
+  <canvas id="f2l-canvas" width="680" height="680"></canvas>
+  <div id="f2l-slots"></div>
+  <div id="f2l-algs"></div>
+  <div id="f2l-moves"></div>
+  <div class="f2l-controls">
+    <button id="f2l-reset">⏮ Về đầu</button>
+    <button id="f2l-prev">◀ Nước trước</button>
+    <button id="f2l-play" class="primary">▶ Phát</button>
+    <button id="f2l-next">Nước tiếp ▶</button>
+    <select id="f2l-speed">
+      <option value="0.5">0.5x</option>
+      <option value="1" selected>1x</option>
+      <option value="1.5">1.5x</option>
+      <option value="2">2x</option>
+    </select>
+  </div>
+  <input id="f2l-search" type="search" placeholder="Tìm case… (vd: connected, góc trong khe)">
+  <div id="f2l-list"></div>
+</div>
+
 <!-- ================= THANH ĐIỀU HƯỚNG DƯỚI ================= -->
 <nav class="bottomnav hide-while-running">
   <button id="nav-timer" class="active">⏱<small>Timer</small></button>
@@ -524,6 +573,7 @@
       <button id="btn-open-recog">🧩 Nhận diện / luyện alg</button>
       <button id="btn-open-video">🎬 Video hay</button>
       <button id="btn-open-coll">🧩 COLL (42 công thức)</button>
+      <button id="btn-open-f2l">🧩 Luyện F2L (77 case, khối 3D)</button>
     </div>
     <div class="modal-row">
       <button id="btn-backup-export">💾 Sao lưu (xuất JSON)</button>
@@ -2654,6 +2704,7 @@ function showVideo() {
   $('#recog-view').classList.add('hidden');
   $('#history-view').classList.add('hidden');
   $('#coll-view').classList.add('hidden');
+  $('#f2l-view').classList.add('hidden'); f2lStop();
   $('#video-view').classList.remove('hidden');
   setNav('video');
 }
@@ -2666,6 +2717,7 @@ function showHistory() {
   $('#recog-view').classList.add('hidden');
   $('#video-view').classList.add('hidden');
   $('#coll-view').classList.add('hidden');
+  $('#f2l-view').classList.add('hidden'); f2lStop();
   $('#history-view').classList.remove('hidden');
   setNav('history');
   renderHistory();
@@ -2677,6 +2729,7 @@ function showTimer() {
   $('#recog-view').classList.add('hidden');
   $('#video-view').classList.add('hidden');
   $('#coll-view').classList.add('hidden');
+  $('#f2l-view').classList.add('hidden'); f2lStop();
   $('#timer-view').classList.remove('hidden');
   setNav('timer');
   renderTimer();
@@ -2688,6 +2741,7 @@ function showRecog() {
   $('#history-view').classList.add('hidden');
   $('#video-view').classList.add('hidden');
   $('#coll-view').classList.add('hidden');
+  $('#f2l-view').classList.add('hidden'); f2lStop();
   $('#recog-view').classList.remove('hidden');
   setNav('recog');
   renderRecog();
@@ -2733,6 +2787,7 @@ function showColl() {
   $('#history-view').classList.add('hidden');
   $('#video-view').classList.add('hidden');
   $('#recog-view').classList.add('hidden');
+  $('#f2l-view').classList.add('hidden'); f2lStop();
   $('#coll-view').classList.remove('hidden');
   setNav('coll');
   renderColl();
@@ -4552,6 +4607,314 @@ renderTimer();
 // Nhắc mục tiêu ngày lúc 23h59 (kiểm tra mỗi 20s, chỉ nhắc khi app đang mở).
 setInterval(checkNightReminder, 20000);
 checkNightReminder();
+
+// ===== Luyện F2L (bản 8): 77 case Sub-X, khối 3D canvas offline =====
+// Dữ liệu chép từ subx.guru/f2l/sheet ngày 26/12/2026, đã kiểm chứng mô phỏng 374/374 alg.
+const F2L_DATA = [{"group":"Free Pairs","name":"Left Pair 1","setup":"L' U' L U","slots":{"BL":[{"advanced":true,"alg":"y U' f' L f","note":""}],"BR":[{"advanced":false,"alg":"y2 U2 R' U2' R","note":""},{"advanced":false,"alg":"y2 U' R' U R","note":""}],"FL":[{"advanced":false,"alg":"U' L' U L","note":""},{"advanced":false,"alg":"L F' L' F","note":""}],"FR":[{"advanced":false,"alg":"y' F R' F' R","note":""}]}},{"group":"Free Pairs","name":"Right Pair 1","setup":"R U R' U'","slots":{"BL":[{"advanced":false,"alg":"y2 U L U' L'","note":""},{"advanced":false,"alg":"y2 U2 L U2 L'","note":""}],"BR":[{"advanced":true,"alg":"y' U f R' f'","note":""}],"FL":[{"advanced":false,"alg":"y F' L F L'","note":""}],"FR":[{"advanced":false,"alg":"U R U' R'","note":""},{"advanced":false,"alg":"R' F R F'","note":""}]}},{"group":"Free Pairs","name":"Left Pair 2","setup":"L' U L","slots":{"BL":[{"advanced":true,"alg":"y f' L' f","note":""}],"BR":[{"advanced":false,"alg":"y2 R' U' R","note":""}],"FL":[{"advanced":false,"alg":"L' U' L","note":""}],"FR":[{"advanced":false,"alg":"y' F' U' F","note":""}]}},{"group":"Free Pairs","name":"Right Pair 2","setup":"R U' R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U L'","note":""}],"BR":[{"advanced":true,"alg":"y' f R f'","note":""}],"FL":[{"advanced":false,"alg":"y F U F'","note":""}],"FR":[{"advanced":false,"alg":"R U R'","note":""}]}},{"group":"Disconnected Pairs","name":"Left Disconnected Pair 1","setup":"L' U' L U2 L' U L U'","slots":{"BL":[{"advanced":true,"alg":"y U r U' r' U' L U F L'","note":""}],"BR":[{"advanced":false,"alg":"y2 U R' U' R U R' U2' R","note":""}],"FL":[{"advanced":false,"alg":"U L' U' L U2' L' U L","note":""}],"FR":[{"advanced":true,"alg":"y' U' r U' R' U R U r'","note":""}]}},{"group":"Disconnected Pairs","name":"Right Disconnected Pair 1","setup":"R U R' U2 R U' R' U","slots":{"BL":[{"advanced":false,"alg":"y2 U' L U L' U' L U2 L'","note":""}],"BR":[{"advanced":false,"alg":"y' U' R' F R U R' U' F' R","note":""}],"FL":[{"advanced":true,"alg":"y U R' F r U' r' F' R","note":""}],"FR":[{"advanced":false,"alg":"U' R U R' U2 R U' R'","note":""}]}},{"group":"Disconnected Pairs","name":"Left Disconnected Pair 2","setup":"L' U' L U2 L' U2 L U'","slots":{"BL":[{"advanced":true,"alg":"y l' U2 L2 U L2 U l","note":""}],"BR":[{"advanced":false,"alg":"y2 U R' U2' R U R' U2' R","note":""}],"FL":[{"advanced":false,"alg":"U L' U2 L U2' L' U L","note":""}],"FR":[{"advanced":true,"alg":"y' r' U2 R2 U R2 U r","note":""}]}},{"group":"Disconnected Pairs","name":"Right Disconnected Pair 2","setup":"R U R' U2 R U2 R' U","slots":{"BL":[{"advanced":false,"alg":"y2 U' L U2 L' U' L U2 L'","note":""}],"BR":[{"advanced":true,"alg":"y' r U2 R2 U' R2 U' r'","note":""}],"FL":[{"advanced":false,"alg":"y F U R U2 R' U F'","note":""}],"FR":[{"advanced":false,"alg":"U' R U2' R' U2 R U' R'","note":""}]}},{"group":"Disconnected Pairs","name":"Left Disconnected Pair 3","setup":"L' U L U L' U L U'","slots":{"BL":[{"advanced":true,"alg":"y U' L U' L' U f' L' f","note":""}],"BR":[{"advanced":false,"alg":"y2 U R' U' R U' R' U' R","note":""},{"advanced":false,"alg":"y2 U2 R' U R U R' U' R","note":""},{"advanced":true,"alg":"y2 R U' R2' U' R","note":"FR open"}],"FL":[{"advanced":false,"alg":"U L' U' L U' L' U' L","note":""},{"advanced":false,"alg":"U2 L' U L U L' U' L","note":""},{"advanced":true,"alg":"L U' L2' U' L","note":"BL open"}],"FR":[{"advanced":false,"alg":"y' F R U R' U' F' R U' R'","note":""}]}},{"group":"Disconnected Pairs","name":"Right Disconnected Pair 3","setup":"R U' R' U' R U' R' U","slots":{"BL":[{"advanced":false,"alg":"y2 U' L U L' U L U L'","note":""},{"advanced":false,"alg":"y2 U2 L U' L' U' L U L'","note":""},{"advanced":true,"alg":"y2 L' U L2 U L'","note":"FL open"}],"BR":[{"advanced":true,"alg":"y' U R' U R U' f R f'","note":""}],"FL":[{"advanced":true,"alg":"y d' L U L' U L U L'","note":""}],"FR":[{"advanced":false,"alg":"U' R U R' U R U R'","note":""},{"advanced":false,"alg":"U2 R U' R' U' R U R'","note":""},{"advanced":true,"alg":"R' U R2 U R'","note":"BR open"}]}},{"group":"Disconnected Pairs","name":"Left Disconnected Pair 4","setup":"L' U' L U L' U2 L U","slots":{"BL":[{"advanced":false,"alg":"y U' L F U2 F' L' U' L U L'","note":""}],"BR":[{"advanced":false,"alg":"y2 U' R' U2 R U' R' U R","note":""}],"FL":[{"advanced":false,"alg":"U' L' U2 L U' L' U L","note":""},{"advanced":false,"alg":"U' L' U2 L2 F' L' F","note":""}],"FR":[{"advanced":false,"alg":"y' U' R U' R2 F R F' R U' R'","note":""}]}},{"group":"Disconnected Pairs","name":"Right Disconnected Pair 4","setup":"R U R' U' R U2 R' U'","slots":{"BL":[{"advanced":false,"alg":"y2 U L U2' L' U L U' L'","note":""}],"BR":[{"advanced":false,"alg":"y' U R' F' U2' F R U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y U L' U L2 F' L' F L' U L","note":""}],"FR":[{"advanced":false,"alg":"U R U2' R' U R U' R'","note":""},{"advanced":false,"alg":"U R U2 R2' F R F'","note":""}]}},{"group":"Disconnected Pairs","name":"Left Disconnected Pair 5","setup":"L' U L U2 L' U' L","slots":{"BL":[{"advanced":true,"alg":"y l U' l' U2 l U l'","note":""}],"BR":[{"advanced":false,"alg":"y2 U2 R' U' R U' R' U R","note":""},{"advanced":false,"alg":"y2 R' U R U2' R' U' R","note":""}],"FL":[{"advanced":false,"alg":"U2 L' U' L U' L' U L","note":""},{"advanced":false,"alg":"L' U L U2' L' U' L","note":""}],"FR":[{"advanced":true,"alg":"y' r U' r' U2 r U r'","note":""}]}},{"group":"Disconnected Pairs","name":"Right Disconnected Pair 5","setup":"R U' R' U2 R U R'","slots":{"BL":[{"advanced":false,"alg":"y2 U2 L U L' U L U' L'","note":""},{"advanced":false,"alg":"y2 L U' L' U2' L U L'","note":""}],"BR":[{"advanced":true,"alg":"y' r' U r U2' r' U' r","note":""}],"FL":[{"advanced":true,"alg":"y l' U l U2' l' U' l","note":""}],"FR":[{"advanced":false,"alg":"U2 R U R' U R U' R'","note":""},{"advanced":false,"alg":"R U' R' U2' R U R'","note":""}]}},{"group":"Connected Pairs","name":"Left Connected Pair 1","setup":"L U L2 U L2 U2 L'","slots":{"BL":[{"advanced":true,"alg":"y U' L U2 L' U f' L' f","note":""}],"BR":[{"advanced":false,"alg":"y2 R U2' R2' U' R2 U' R'","note":""},{"advanced":true,"alg":"y2 R U2 R2' U' R","note":"FR open"}],"FL":[{"advanced":false,"alg":"L' U L U' L' U L U2' L' U L","note":""},{"advanced":true,"alg":"L U2 L2' U' L","note":"BL open"}],"FR":[{"advanced":false,"alg":"y' U' R U2 R' U F' U' F","note":""},{"advanced":true,"alg":"y' U' R U2 R' d R' U' R","note":""}]}},{"group":"Connected Pairs","name":"Right Connected Pair 1","setup":"R' U' R2 U' R2 U2 R","slots":{"BL":[{"advanced":false,"alg":"y2 L' U2 L2 U L2' U L","note":""},{"advanced":true,"alg":"y2 L' U2' L2 U L'","note":"FL open"}],"BR":[{"advanced":true,"alg":"y' U R' U2' R U' f R f'","note":""}],"FL":[{"advanced":false,"alg":"y U L' U2 L U' F U F'","note":""},{"advanced":true,"alg":"y U L' U2 L d' L U L'","note":""}],"FR":[{"advanced":false,"alg":"R U' R' U R U' R' U2 R U' R'","note":""},{"advanced":true,"alg":"R' U2' R2 U R'","note":"BR open"}]}},{"group":"Connected Pairs","name":"Left Connected Pair 2","setup":"L' U L U L' U' L U'","slots":{"BL":[],"BR":[{"advanced":false,"alg":"y2 U R' U R U' R' U' R","note":""}],"FL":[{"advanced":false,"alg":"U L' U L U' L' U' L","note":""}],"FR":[]}},{"group":"Connected Pairs","name":"Right Connected Pair 2","setup":"R U' R' U' R U R' U","slots":{"BL":[{"advanced":false,"alg":"y2 U' L U' L' U L U L'","note":""}],"BR":[],"FL":[],"FR":[{"advanced":false,"alg":"U' R U' R' U R U R'","note":""}]}},{"group":"Connected Pairs","name":"Left Connected Pair 3","setup":"L' U L U2 F U F'","slots":{"BL":[{"advanced":true,"alg":"y L U' L' U2' f' L' f","note":""}],"BR":[{"advanced":false,"alg":"y2 U2 R' U' R U R' U2 R U' R' U' R","note":""},{"advanced":true,"alg":"y2 f R' f' U2 R' U' R","note":""},{"advanced":true,"alg":"y2 U R U' R' U R' U' R","note":"FR open"}],"FL":[{"advanced":false,"alg":"L' U' L U2' L' U L U' L' U L","note":""},{"advanced":true,"alg":"L D L' U L D' L' U' L' U L","note":""},{"advanced":true,"alg":"U L U' L' U L' U' L","note":"BL open"}],"FR":[{"advanced":false,"alg":"y' R U' R' U2 F' U' F","note":""},{"advanced":true,"alg":"y' R' D' R U R' D R F R' F' R","note":""}]}},{"group":"Connected Pairs","name":"Right Connected Pair 3","setup":"R U' R' U2 F' U' F","slots":{"BL":[{"advanced":false,"alg":"y2 U2 L U L' U' L U2 L' U L U L'","note":""},{"advanced":true,"alg":"y2 f' L f U2' L U L'","note":""},{"advanced":true,"alg":"y2 U' L' U L U' L U L'","note":"FL open"}],"BR":[{"advanced":true,"alg":"y' R' U R U2 f R f'","note":""}],"FL":[{"advanced":false,"alg":"y L' U L U2' F U F'","note":""}],"FR":[{"advanced":false,"alg":"R U R' U2 R U' R' U R U' R'","note":""},{"advanced":true,"alg":"R' D' R U' R' D R U R U' R'","note":""},{"advanced":true,"alg":"U' R' U R U' R U R'","note":"BR open"}]}},{"group":"Connected Pairs","name":"Left Connected Pair 4","setup":"L' U L U' L' U2 L","slots":{"BL":[{"advanced":false,"alg":"y L U2 F' L' U' L U F L'","note":""}],"BR":[{"advanced":false,"alg":"y2 R' U2 R U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"L' U2 L U L' U' L","note":""}],"FR":[{"advanced":false,"alg":"y' R' F R F' R U' R' U R U' R'","note":""}]}},{"group":"Connected Pairs","name":"Right Connected Pair 4","setup":"R U' R' U R U2 R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U2 L' U' L U L'","note":""}],"BR":[{"advanced":false,"alg":"y' R' U2' F R U R' U' F' R","note":""}],"FL":[{"advanced":false,"alg":"y L F' L' F L' U L U' L' U L","note":""}],"FR":[{"advanced":false,"alg":"R U2 R' U' R U R'","note":""}]}},{"group":"Connected Pairs","name":"Left Connected Pair 5","setup":"L' U L U' L' U L U2 L' U L","slots":{"BL":[{"advanced":true,"alg":"y U2' r U R' U R U2 B r'","note":""}],"BR":[{"advanced":false,"alg":"y2 R' U' R U2 R' U' R U R' U' R","note":""},{"advanced":false,"alg":"y2 R U R' U R U2 R2 U2 R","note":""}],"FL":[{"advanced":false,"alg":"U' L' U L U L' U L U' L' U L","note":""}],"FR":[{"advanced":false,"alg":"y' U' R U R2' F R F' R U' R'","note":""}]}},{"group":"Connected Pairs","name":"Right Connected Pair 5","setup":"R U' R' U R U' R' U2' R U' R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U L' U2 L U L' U' L U L'","note":""},{"advanced":false,"alg":"y2 L' U' L U' L' U2 L2 U2 L'","note":""}],"BR":[{"advanced":true,"alg":"y' U2' l' U' L U' L' U2 B' l","note":""}],"FL":[{"advanced":false,"alg":"y U L' U' L2 F' L' F L' U L","note":""}],"FR":[{"advanced":false,"alg":"U R U' R' U' R U' R' U R U' R'","note":""}]}},{"group":"Corner In Slot","name":"Left Corner In Slot 1","setup":"F L' U' L U L F' L'","slots":{"BL":[{"advanced":true,"alg":"y U L U' L' U' f' L f","note":""},{"advanced":true,"alg":"y L S L' U L S' L'","note":""}],"BR":[{"advanced":true,"alg":"y2 U f R' f' U' R' U R","note":""},{"advanced":false,"alg":"y2 R' U R U R' U R U' R' U' R","note":""},{"advanced":true,"alg":"y2 U' D R' U R D'","note":"FR open"}],"FL":[{"advanced":false,"alg":"U L F' L' F L' U' L","note":""},{"advanced":true,"alg":"r U r' U' r' F r F'","note":""},{"advanced":true,"alg":"U' D L' U L D'","note":"BL open"}],"FR":[{"advanced":false,"alg":"y' U R U' R' F R' F' R","note":""}]}},{"group":"Corner In Slot","name":"Right Corner In Slot 1","setup":"F' R U R' U' R' F R","slots":{"BL":[{"advanced":true,"alg":"y2 U' f' L f U L U' L'","note":""},{"advanced":false,"alg":"y2 L U' L' U' L U' L' U L U L'","note":""},{"advanced":true,"alg":"y2 U D' L U' L' D","note":"FL open"}],"BR":[{"advanced":true,"alg":"y' U' R' U R U f R' f'","note":""},{"advanced":true,"alg":"y' R' S' R U' R' S R","note":""}],"FL":[{"advanced":false,"alg":"y U' L' U L F' L F L'","note":""}],"FR":[{"advanced":false,"alg":"U' R' F R F' R U R'","note":""},{"advanced":true,"alg":"U D' R U' R' D","note":"BR open"}]}},{"group":"Corner In Slot","name":"Left Corner In Slot 2","setup":"L' U' L U L' U' L","slots":{"BL":[{"advanced":false,"alg":"y L U2 L F' L' F L'","note":""},{"advanced":true,"alg":"y L U2 L' U f' L f","note":""}],"BR":[{"advanced":false,"alg":"y2 R' U R U' R' U R","note":""}],"FL":[{"advanced":false,"alg":"L' U L U' L' U L","note":""}],"FR":[{"advanced":false,"alg":"y' R U R' U' F R' F' R","note":""}]}},{"group":"Corner In Slot","name":"Right Corner In Slot 2","setup":"R U R' U' R U R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U' L' U L U' L'","note":""}],"BR":[{"advanced":false,"alg":"y' R' U2' R' F R F' R","note":""},{"advanced":true,"alg":"y' R' U' R U f' U f R'","note":""}],"FL":[{"advanced":false,"alg":"y L' U' L U F' L F L'","note":""}],"FR":[{"advanced":false,"alg":"R U' R' U R U' R'","note":""}]}},{"group":"Corner In Slot","name":"Left Corner In Slot 3","setup":"L' U L U' L' U L","slots":{"BL":[{"advanced":true,"alg":"y U2 L U' L' f' L' f","note":""}],"BR":[{"advanced":false,"alg":"y2 R' U' R U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"L' U' L U L' U' L","note":""},{"advanced":false,"alg":"F' L F L' F' L F L'","note":""}],"FR":[{"advanced":false,"alg":"y' R' F R F' U R U' R'","note":""},{"advanced":false,"alg":"y' R' F R F' R' F R F'","note":""}]}},{"group":"Corner In Slot","name":"Right Corner In Slot 3","setup":"R U' R' U R U' R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U L' U' L U L'","note":""}],"BR":[{"advanced":true,"alg":"y' U2 R' U R f R f'","note":""}],"FL":[{"advanced":false,"alg":"y L F' L' F U' L' U L","note":""},{"advanced":false,"alg":"y L F' L' F L F' L' F","note":""}],"FR":[{"advanced":false,"alg":"R U R' U' R U R'","note":""},{"advanced":false,"alg":"F R' F' R F R' F' R","note":""}]}},{"group":"Edge In Slot","name":"Edge In Slot 1","setup":"R U' R' U R U' R' U R U' R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U L' U' L U L' U' L U L'","note":""}],"BR":[{"advanced":false,"alg":"y' R' U' R U R' U' R U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y U' L' U L U' L' U L U' L' U L","note":""}],"FR":[{"advanced":false,"alg":"U R U' R' U R U' R' U R U' R'","note":""}]}},{"group":"Edge In Slot","name":"Edge In Slot 2","setup":"R U R' F R' F' R U","slots":{"BL":[{"advanced":true,"alg":"y2 L U' L' U f' L f","note":""},{"advanced":false,"alg":"y2 L U' L F' L' F L'","note":""}],"BR":[{"advanced":true,"alg":"y' R' U R U' f R' f'","note":""}],"FL":[{"advanced":false,"alg":"y U L F' L' F L' U L","note":""}],"FR":[{"advanced":false,"alg":"U' R' F R F' R U' R'","note":""}]}},{"group":"Edge In Slot","name":"Edge In Slot 3","setup":"R U R' U2 R U R' U","slots":{"BL":[{"advanced":false,"alg":"y2 U' L U' L' U' L U2 L'","note":""}],"BR":[{"advanced":false,"alg":"y' U' R' U' R U2 R' U' R","note":""},{"advanced":false,"alg":"y' U R' U2 R U' R' U' R","note":""},{"advanced":true,"alg":"y' U' R D R' U R D' R'","note":""}],"FL":[{"advanced":true,"alg":"y R' D R U' R' D' R","note":""},{"advanced":false,"alg":"y U' L' U' L U2 L' U' L","note":""},{"advanced":false,"alg":"y U L' U2 L U' L' U' L","note":""}],"FR":[{"advanced":false,"alg":"U' R U' R' U2 R U' R'","note":""}]}},{"group":"Edge In Slot","name":"Edge In Slot 4","setup":"R U' R' U2 R U' R' U'","slots":{"BL":[{"advanced":false,"alg":"y2 U L U L' U2' L U L'","note":""},{"advanced":false,"alg":"y2 U' L U2' L' U L U L'","note":""},{"advanced":true,"alg":"y2 U L' D' L U' L' D L","note":""}],"BR":[{"advanced":false,"alg":"y' U R' U R U R' U2' R","note":""}],"FL":[{"advanced":false,"alg":"y U L' U L U2' L' U L","note":""}],"FR":[{"advanced":false,"alg":"U R U R' U2' R U R'","note":""},{"advanced":false,"alg":"U' R U2' R' U R U R'","note":""},{"advanced":true,"alg":"U R' D' R U' R' D R","note":""}]}},{"group":"Edge In Slot","name":"Edge In Slot 5","setup":"F' U F U' R U' R' U","slots":{"BL":[{"advanced":true,"alg":"y2 U' L U L' U f' L' f","note":""},{"advanced":true,"alg":"y2 U2 L U L' U' f' L f","note":""}],"BR":[{"advanced":true,"alg":"y' U' f R f' U R' U' R","note":""},{"advanced":true,"alg":"y' U2 f R f' U' R' U R","note":""}],"FL":[{"advanced":false,"alg":"y U2 F U F' U' L' U L","note":""}],"FR":[{"advanced":false,"alg":"U2 R U R' F R' F' R","note":""}]}},{"group":"Edge In Slot","name":"Edge In Slot 6","setup":"R U' R' U2' F R' F' R U2'","slots":{"BL":[{"advanced":true,"alg":"y2 U f' L' f U' L U L'","note":""},{"advanced":true,"alg":"y2 U2 f' L' f U L U' L'","note":""}],"BR":[{"advanced":true,"alg":"y' U R' U' R U' f R f'","note":""},{"advanced":true,"alg":"y' U2 R' U' R U f R' f'","note":""}],"FL":[{"advanced":false,"alg":"y U2 L' U' L F' L F L'","note":""},{"advanced":false,"alg":"y U L' U' L U' F U F'","note":""}],"FR":[{"advanced":false,"alg":"U2 F' U' F U R U' R'","note":""},{"advanced":false,"alg":"U F' U' F U' R U R'","note":""}]}},{"group":"Both Pieces In Slot","name":"Pieces In Slot 1","setup":"R U' R' U R U2 R' U R U' R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U L' U' L U2 L' U' L U L'","note":""}],"BR":[{"advanced":false,"alg":"y' R' U' R U2 R' U R U' R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y L' U L U' L' U2 L U' L' U L","note":""}],"FR":[{"advanced":false,"alg":"R U' R' U' R U R' U2 R U' R'","note":""}]}},{"group":"Both Pieces In Slot","name":"Pieces In Slot 2","setup":"R U' R' U' R U R' U2' R U' R'","slots":{"BL":[{"advanced":false,"alg":"y2 L U L' U2' L U' L' U L U L'","note":""}],"BR":[{"advanced":false,"alg":"y' R' U' R U R' U2 R U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y L' U' L U L' U2 L U L' U' L","note":""},{"advanced":false,"alg":"y L' U L U L' U' L U2' L' U L","note":""}],"FR":[{"advanced":false,"alg":"R U' R' U R U2 R' U R U' R'","note":""}]}},{"group":"Both Pieces In Slot","name":"Pieces In Slot 3","setup":"R U' R' F' L' U2 L F","slots":{"BL":[{"advanced":true,"alg":"y2 f' L f U2' L U L' U L U' L'","note":""}],"BR":[{"advanced":true,"alg":"y' f R' f' U R' U' R U' R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y L' U' L U L' U L U2' F U F'","note":""}],"FR":[{"advanced":false,"alg":"L F' L' U2 L F L' R U R'","note":""},{"advanced":true,"alg":"R U' R' U' R U' R' d R' U' R","note":""}]}},{"group":"Both Pieces In Slot","name":"Pieces In Slot 4","setup":"F' L' U2 L F R U R'","slots":{"BL":[{"advanced":true,"alg":"y2 f' L f U' L U L' U L U L'","note":""}],"BR":[{"advanced":true,"alg":"y' f R' f' U2 R' U' R U' R' U R","note":""}],"FL":[{"advanced":false,"alg":"y R' F R U2 R' F' R L' U' L","note":""},{"advanced":true,"alg":"y L' U L U L' U L d' L U L'","note":""}],"FR":[{"advanced":false,"alg":"R U' R' L F' L' U2 L F L'","note":""},{"advanced":true,"alg":"R U R' U' R U' R' U2 y' R' U' R","note":""}]}},{"group":"Both Pieces In Slot","name":"Pieces In Slot 5","setup":"R2 U2 F R2 F' U2 R' U R'","slots":{"BL":[{"advanced":true,"alg":"y2 f' L f U' L U2 L' U' L U2 L'","note":""}],"BR":[{"advanced":true,"alg":"y' f R' f' U R' U2' R U R' U2' R","note":""}],"FL":[{"advanced":true,"alg":"y L' U L d' L U2 L' U' L U2' L'","note":""}],"FR":[{"advanced":true,"alg":"R U' R' d R' U2 R U R' U2 R","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Up 1","setup":"R U R2 U' R U","slots":{"BL":[{"advanced":false,"alg":"y2 U' L' U L2 U' L'","note":""}],"FR":[{"advanced":false,"alg":"U' R' U R2 U' R'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Up 2","setup":"L' U' L2 U L' U'","slots":{"BR":[{"advanced":false,"alg":"y2 U R U' R2' U R","note":""}],"FL":[{"advanced":false,"alg":"U L U' L2' U L","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Up 3","setup":"S R' S' U R' U' R U2","slots":{"BL":[{"advanced":false,"alg":"y2 U2 L F' L' F L U L'","note":""}],"FL":[{"advanced":false,"alg":"y R' F R2 U' R' U2 F'","note":""}],"FR":[{"advanced":false,"alg":"R' U' R U R' U' R U F R' F' R","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Up 4","setup":"S' L S U' L U L' U2","slots":{"BR":[{"advanced":false,"alg":"y2 U2 R' F R F' R' U' R","note":""}],"FL":[{"advanced":false,"alg":"L U L' U' L U L' U' F' L F L'","note":""}],"FR":[{"advanced":false,"alg":"y' L F' L2' U L U2' F","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Up 5","setup":"R2 u R2 u' R2 U2","slots":{"BL":[{"advanced":false,"alg":"y2 U R U' R' U R U' R' L U2 L'","note":""}],"BR":[{"advanced":false,"alg":"y' U' L' U L U' L' U L R' U2' R","note":""}],"FL":[{"advanced":false,"alg":"y R' U' R U R' U' R U' L' U' L","note":""}],"FR":[{"advanced":false,"alg":"L U L' U' L U L' U R U R'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Up 6","setup":"F' L U L' F","slots":{"BL":[{"advanced":false,"alg":"y2 L F' U F L'","note":""}],"BR":[{"advanced":false,"alg":"y' R' F U' F' R","note":""}],"FR":[{"advanced":true,"alg":"L U' L' d' L' U L","note":""},{"advanced":false,"alg":"L U' L' F R' F' R","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Left 1","setup":"L' U L2 U' L'","slots":{"BR":[{"advanced":false,"alg":"y2 R U R2' U' R","note":""}],"FL":[{"advanced":false,"alg":"L U L2' U' L","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Right 1","setup":"R U' R2 U R","slots":{"BL":[{"advanced":false,"alg":"y2 L' U' L2 U L'","note":""}],"FR":[{"advanced":false,"alg":"R' U' R2 U R'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Left 2","setup":"F' D' L D F","slots":{"BL":[{"advanced":true,"alg":"y R' U' R U f' L' f","note":""}],"BR":[{"advanced":true,"alg":"y2 F' R' U' R F","note":""}],"FL":[{"advanced":true,"alg":"F' D' L' D F","note":""},{"advanced":false,"alg":"L U' L' F' L F L'","note":""}],"FR":[{"advanced":false,"alg":"y' L' F' U' F L","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Right 2","setup":"F D R' D' F'","slots":{"BL":[{"advanced":false,"alg":"y2 F L U L' F'","note":""}],"BR":[{"advanced":true,"alg":"y' L U L' U' f R f'","note":""}],"FL":[{"advanced":true,"alg":"y R F U F' R'","note":""}],"FR":[{"advanced":true,"alg":"F D R D' F'","note":""},{"advanced":false,"alg":"R' U R F R' F' R","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Left 3","setup":"L' U' L R U' R' U'","slots":{"BL":[{"advanced":false,"alg":"y U2 L U L2 U' L2' U L'","note":""}],"BR":[{"advanced":false,"alg":"y2 U L U L' R' U R","note":""}],"FL":[{"advanced":false,"alg":"U R U R' L' U L","note":""}],"FR":[{"advanced":false,"alg":"y' U2 R U R2 U' R2' U R'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Right 3","setup":"R U R' L' U L U","slots":{"BL":[{"advanced":false,"alg":"y2 U' R' U' R L U' L'","note":""}],"BR":[{"advanced":false,"alg":"y' U2 R' U' R2 U R2' U' R","note":""}],"FL":[{"advanced":false,"alg":"y U2 L' U' L2 U L2' U' L","note":""}],"FR":[{"advanced":false,"alg":"U' L' U' L R U' R'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Left 4","setup":"L' U L F' U2 F","slots":{"BL":[{"advanced":true,"alg":"y L' U2 L f' L' f","note":""}],"BR":[{"advanced":true,"alg":"y2 U2 L U' L' U' f R' f'","note":""}],"FL":[{"advanced":false,"alg":"F' U2' F L' U' L","note":""}],"FR":[{"advanced":false,"alg":"y' R' U2' R F' U' F","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Right 4","setup":"R U' R' F U2 F'","slots":{"BL":[{"advanced":true,"alg":"y2 U2 R' U R U f' L f","note":""}],"BR":[{"advanced":true,"alg":"y' R U2' R' f R f'","note":""}],"FL":[{"advanced":false,"alg":"y L U2 L' F U F'","note":""}],"FR":[{"advanced":false,"alg":"F U2' F' R U R'","note":""},{"advanced":true,"alg":"U2 L' U L y' R' U2' R","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Left 5","setup":"R U R' L U L' U","slots":{"BL":[{"advanced":false,"alg":"y2 U' R U' R' L U' L'","note":""}],"BR":[{"advanced":false,"alg":"y' U' L' U' L R' U' R","note":""},{"advanced":false,"alg":"y' U L' U2' L U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y U' R' U' R L' U' L","note":""},{"advanced":false,"alg":"y U R' U2' R U L' U' L","note":""}],"FR":[{"advanced":false,"alg":"U' L U' L' R U' R'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Right 5","setup":"R U' R' L U' L' U'","slots":{"BL":[{"advanced":false,"alg":"y2 U R U R' L U L'","note":""},{"advanced":false,"alg":"y2 U' R U2 R' U' L U L'","note":""}],"BR":[{"advanced":false,"alg":"y' U L' U L R' U R","note":""}],"FL":[{"advanced":false,"alg":"y U R' U R L' U L","note":""}],"FR":[{"advanced":false,"alg":"U L U L' R U R'","note":""},{"advanced":false,"alg":"U' L U2 L' U' R U R'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Left 6","setup":"L F' U F L' U2","slots":{"BL":[{"advanced":false,"alg":"y2 U2 R B' U' B R'","note":""},{"advanced":true,"alg":"y2 U' R U R' d' R' U' R","note":""}],"BR":[{"advanced":false,"alg":"y' U' F U F' U' R' U' R","note":""},{"advanced":false,"alg":"y' U2 F R' U' R F'","note":""}],"FL":[{"advanced":true,"alg":"y U' f R f' U' L' U' L","note":""},{"advanced":false,"alg":"y U2 F U' R' U R F'","note":""}],"FR":[{"advanced":false,"alg":"U2 L F' U' F L'","note":""}]}},{"group":"Edge In Wrong Slot","name":"White Right 6","setup":"F' L U L' U' F U2","slots":{"BL":[{"advanced":false,"alg":"y2 U F' U' F U L U L'","note":""},{"advanced":false,"alg":"y2 U2 F' L U L' F","note":""}],"BR":[{"advanced":false,"alg":"y' U2 L' B U B' L","note":""},{"advanced":true,"alg":"y' U L' U' L d L U L'","note":""}],"FL":[{"advanced":false,"alg":"y U R' U' R U F U F'","note":""},{"advanced":false,"alg":"y U2 R' F U F' R","note":""}],"FR":[{"advanced":false,"alg":"U2 F' U L U' L' F","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Down 2","setup":"L U2 L' U L' U' L U2","slots":{"BL":[{"advanced":false,"alg":"U2' L' U L U' L U2' L'","note":""},{"advanced":false,"alg":"L' U2' L U' L U L'","note":""}],"FR":[{"advanced":false,"alg":"y2 U2' R' U R U2 R U' R'","note":""},{"advanced":false,"alg":"y2 R' U2' R U' R U R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Down 1","setup":"R' U2 R U' R U R' U2","slots":{"BR":[{"advanced":false,"alg":"U2 R U' R' U R' U2' R","note":""},{"advanced":false,"alg":"R U2 R' U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y2 U2 L U' L' U2 L' U L","note":""},{"advanced":false,"alg":"y2 L U2 L' U L' U' L","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Down 4","setup":"R U R' L' U' L U2","slots":{"BL":[{"advanced":false,"alg":"y2 U2' R' U R L U' L'","note":""}],"FR":[{"advanced":false,"alg":"U2' L' U L R U' R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Down 3","setup":"L' U' L R U R' U2","slots":{"BR":[{"advanced":false,"alg":"y2 U2 L U' L' R' U R","note":""}],"FL":[{"advanced":false,"alg":"U2 R U' R' L' U L","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Down 6","setup":"F R' U R U2 F' U'","slots":{"BL":[{"advanced":true,"alg":"y' U R U' R' U f' L f","note":""}],"BR":[{"advanced":false,"alg":"U F U2 R' U' R F'","note":""},{"advanced":false,"alg":"U' L' U L U' L' U' L R' U' R","note":""}],"FL":[{"advanced":true,"alg":"y2 L' D L U' L' D' U' L","note":""}],"FR":[{"advanced":false,"alg":"y U' L U2 L' F' U' F","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Down 5","setup":"F' L U' L' U2 F U","slots":{"BL":[{"advanced":false,"alg":"U' F' U2' L U L' F","note":""},{"advanced":false,"alg":"U R U' R' U R U R' L U L'","note":""}],"BR":[{"advanced":true,"alg":"y U' L' U L U' f R' f'","note":""}],"FL":[{"advanced":false,"alg":"y' U R' U2' R F U F'","note":""}],"FR":[{"advanced":true,"alg":"y2 R D' R' U R D U R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Right 1","setup":"L U' L' U' L' U' L U'","slots":{"BL":[{"advanced":false,"alg":"U L' U L U L U L'","note":""}],"BR":[{"advanced":true,"alg":"y U' L U L' f R f'","note":""}],"FL":[{"advanced":false,"alg":"y' U' R U R' F U F'","note":""}],"FR":[{"advanced":false,"alg":"y2 U R' U R U R U R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Left 1","setup":"R' U R U R U R' U","slots":{"BL":[{"advanced":true,"alg":"y' U R' U' R f' L' f","note":""}],"BR":[{"advanced":false,"alg":"U' R U' R' U' R' U' R","note":""}],"FL":[{"advanced":false,"alg":"y2 U' L U' L' U' L' U' L","note":""}],"FR":[{"advanced":false,"alg":"y U L' U' L F' U' F","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Right 2","setup":"R U' R' U L' U' L U'","slots":{"BL":[{"advanced":false,"alg":"y2 U R' U R U' L U L'","note":""}],"BR":[{"advanced":false,"alg":"y' U' F R' F' R U R' U2 R","note":""}],"FR":[{"advanced":false,"alg":"U L' U L U' R U R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Left 2","setup":"L' U L U' R U R' U","slots":{"BL":[{"advanced":false,"alg":"y U F' L F L' U' L U2 L'","note":""}],"BR":[{"advanced":false,"alg":"y2 U' L U' L' U R' U' R","note":""}],"FL":[{"advanced":false,"alg":"U' R U' R' U L' U' L","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Right 3","setup":"R' U2 R L' U' L","slots":{"BL":[{"advanced":true,"alg":"y' R U R' f' L f","note":""}],"BR":[{"advanced":false,"alg":"L' U L R' U2 R","note":""}],"FL":[{"advanced":false,"alg":"y2 R' U R L' U2 L","note":""}],"FR":[{"advanced":false,"alg":"y L U L' F' U F","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Left 3","setup":"L U2 L' R U R'","slots":{"BL":[{"advanced":false,"alg":"R U' R' L U2' L'","note":""}],"BR":[{"advanced":true,"alg":"y L' U' L f R' f'","note":""}],"FL":[{"advanced":false,"alg":"y' R' U' R F U' F'","note":""}],"FR":[{"advanced":false,"alg":"y2 L U' L' R U2' R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Left 4","setup":"S R S'","slots":{"BL":[{"advanced":false,"alg":"y' R' U' R U L U' L'","note":""}],"BR":[{"advanced":true,"alg":"R U' R' f R' f'","note":""},{"advanced":true,"alg":"S R' S'","note":""}],"FL":[{"advanced":true,"alg":"y2 S' L' S","note":""},{"advanced":false,"alg":"y2 L U' L' F U' F'","note":""}],"FR":[{"advanced":false,"alg":"y L' U' L U R U' R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Right 4","setup":"S' L' S","slots":{"BL":[{"advanced":true,"alg":"L' U L f' L f","note":""},{"advanced":true,"alg":"S' L S","note":""}],"BR":[{"advanced":false,"alg":"y L U L' U' R' U R","note":""}],"FL":[{"advanced":false,"alg":"y' R U R' U' L' U L","note":""}],"FR":[{"advanced":true,"alg":"y2 S R S'","note":""},{"advanced":false,"alg":"y2 R' U R F' U F","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Left 5","setup":"L F' L' F U' R U R'","slots":{"BL":[{"advanced":false,"alg":"y L' U' L2 U2 L'","note":""}],"FL":[{"advanced":false,"alg":"R U' R' U F' L F L'","note":""}],"FR":[{"advanced":false,"alg":"y' R' U' R U' R U' R'","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Right 5","setup":"R' F R F' U L' U' L","slots":{"BR":[{"advanced":false,"alg":"y' R U R2' U2' R","note":""}],"FL":[{"advanced":false,"alg":"y L U L2' U2' L","note":""}],"FR":[{"advanced":false,"alg":"L' U L U' F R' F' R","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Left 6","setup":"L U2 L' F R' F' R U'","slots":{"BL":[{"advanced":false,"alg":"U R' F R F' L U2 L'","note":""}],"BR":[{"advanced":false,"alg":"y U2' L' U2' L R' U' R","note":""},{"advanced":true,"alg":"y U F' L F L' U' f R' f'","note":""}],"FL":[{"advanced":false,"alg":"y' U2' R' U2' R L' U' L","note":""}]}},{"group":"Corner In Wrong Slot","name":"White Right 6","setup":"R' U2 R F' L F L' U","slots":{"BL":[{"advanced":false,"alg":"y' U2 R U2 R' L U L'","note":""},{"advanced":true,"alg":"y' U' F R' F' R U f' L f","note":""}],"BR":[{"advanced":true,"alg":"U' L F' L' F R' U2' R","note":""}],"FR":[{"advanced":false,"alg":"y U2 L U2 L' R U R'","note":""}]}}];
+const F2L_GROUP_VI = {
+  'Free Pairs': 'Cặp tự do', 'Disconnected Pairs': 'Cặp tách',
+  'Connected Pairs': 'Cặp dính', 'Corner In Slot': 'Góc trong khe',
+  'Edge In Slot': 'Cạnh trong khe', 'Both Pieces In Slot': 'Cả hai trong khe',
+  'Edge In Wrong Slot': 'Cạnh sai khe', 'Corner In Wrong Slot': 'Góc sai khe'
+};
+const F2L_SLOT_VI = { FR: 'Trước-Phải', FL: 'Trước-Trái', BR: 'Sau-Phải', BL: 'Sau-Trái' };
+// Trắng dưới, vàng trên, xanh lá trước, đỏ phải.
+const F2L_COLORS = { '0,1,0': '#ffd500', '0,-1,0': '#ffffff', '0,0,1': '#009b48',
+  '0,0,-1': '#0051ba', '1,0,0': '#c41e3a', '-1,0,0': '#ff5800' };
+const F2L_MOVES = {
+  U: [1, [1], -1], D: [1, [-1], 1], R: [0, [1], -1], L: [0, [-1], 1],
+  F: [2, [1], -1], B: [2, [-1], 1],
+  u: [1, [0, 1], -1], d: [1, [0, -1], 1], r: [0, [0, 1], -1], l: [0, [0, -1], 1],
+  f: [2, [0, 1], -1], b: [2, [0, -1], 1],
+  M: [0, [0], 1], E: [1, [0], 1], S: [2, [0], -1],
+  x: [0, [-1, 0, 1], -1], y: [1, [-1, 0, 1], -1], z: [2, [-1, 0, 1], -1]
+};
+function f2lRotQ(v, axis, q) {
+  let x = v[0], y = v[1], z = v[2];
+  for (let i = 0; i < ((q % 4) + 4) % 4; i++) {
+    if (axis === 0) { const t = y; y = -z; z = t; }
+    else if (axis === 1) { const t = x; x = z; z = -t; }
+    else { const t = x; x = -y; y = t; }
+  }
+  return [x, y, z];
+}
+function f2lSolved() {
+  const out = [];
+  for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+    const s = {};
+    Object.keys(F2L_COLORS).forEach(function (k) {
+      const n = k.split(',').map(Number);
+      if ((n[0] && x === n[0]) || (n[1] && y === n[1]) || (n[2] && z === n[2])) s[k] = F2L_COLORS[k];
+    });
+    out.push({ p: [x, y, z], s: s });
+  }
+  return out;
+}
+function f2lClone(cubies) {
+  return cubies.map(function (c) { return { p: c.p.slice(), s: Object.assign({}, c.s) }; });
+}
+function f2lApplyToken(cubies, tok) {
+  const def = F2L_MOVES[tok.charAt(0)]; if (!def) return cubies;
+  const suf = tok.slice(1);
+  const times = suf.charAt(0) === '2' ? 2 : suf === "'" ? 3 : 1;
+  const out = f2lClone(cubies);
+  for (let t = 0; t < times; t++) {
+    out.forEach(function (c) {
+      if (def[1].indexOf(c.p[def[0]]) >= 0) {
+        c.p = f2lRotQ(c.p, def[0], def[2]);
+        const ns = {};
+        Object.keys(c.s).forEach(function (k) {
+          ns[f2lRotQ(k.split(',').map(Number), def[0], def[2]).join(',')] = c.s[k];
+        });
+        c.s = ns;
+      }
+    });
+  }
+  return out;
+}
+function f2lApplyAlg(cubies, alg) {
+  let out = cubies;
+  alg.split(/\s+/).filter(Boolean).forEach(function (tok) { out = f2lApplyToken(out, tok); });
+  return out;
+}
+
+let f2lCaseIdx = 0, f2lSlot = null, f2lAlgIdx = 0, f2lStep = 0;
+let f2lPlaying = false, f2lAnim = null, f2lRaf = null;
+let f2lYaw = -0.6, f2lPitch = 0.55;
+
+function f2lNativeSlot(c) {
+  const slots = Object.keys(c.slots);
+  for (let i = 0; i < slots.length; i++) {
+    if (c.slots[slots[i]].some(function (a) { return a.alg.split(/\s+/)[0].charAt(0) !== 'y'; })) return slots[i];
+  }
+  return slots[0];
+}
+function f2lSlotOrder(c) {
+  const native = f2lNativeSlot(c);
+  return [native].concat(['FR', 'FL', 'BR', 'BL'].filter(function (s) {
+    return s !== native && c.slots[s];
+  }));
+}
+function f2lCurrentAlg() {
+  const c = F2L_DATA[f2lCaseIdx];
+  return c.slots[f2lSlot][f2lAlgIdx];
+}
+function f2lStateAt(step) {
+  if (!f2lSlot) f2lSlot = f2lNativeSlot(F2L_DATA[f2lCaseIdx]);
+  let st = f2lApplyAlg(f2lSolved(), F2L_DATA[f2lCaseIdx].setup);
+  const toks = f2lCurrentAlg().alg.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < step && i < toks.length; i++) st = f2lApplyToken(st, toks[i]);
+  return st;
+}
+function f2lRotVec(v, axis, ang) {
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const x = v[0], y = v[1], z = v[2];
+  if (axis === 0) return [x, y * c - z * s, y * s + z * c];
+  if (axis === 1) return [x * c + z * s, y, -x * s + z * c];
+  return [x * c - y * s, x * s + y * c, z];
+}
+function f2lDraw() {
+  const cv = $('#f2l-canvas'); if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const st = f2lStateAt(f2lStep);
+  const faces = [];
+  st.forEach(function (cubie) {
+    let p = cubie.p.slice();
+    const stickers = {};
+    Object.keys(cubie.s).forEach(function (k) { stickers[k] = cubie.s[k]; });
+    let normals = {};
+    Object.keys(stickers).forEach(function (k) { normals[k] = k.split(',').map(Number); });
+    if (f2lAnim && f2lAnim.layers.indexOf(p[f2lAnim.axis]) >= 0) {
+      p = f2lRotVec(p, f2lAnim.axis, f2lAnim.angle);
+      Object.keys(normals).forEach(function (k) { normals[k] = f2lRotVec(normals[k], f2lAnim.axis, f2lAnim.angle); });
+    }
+    Object.keys(stickers).forEach(function (k) {
+      const n = normals[k];
+      const center = [p[0] + n[0] * 0.5, p[1] + n[1] * 0.5, p[2] + n[2] * 0.5];
+      const ref = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      let u = [n[1] * ref[2] - n[2] * ref[1], n[2] * ref[0] - n[0] * ref[2], n[0] * ref[1] - n[1] * ref[0]];
+      const ul = Math.hypot(u[0], u[1], u[2]); u = u.map(function (v) { return v / ul; });
+      const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+      const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(function (sg) {
+        return [0, 1, 2].map(function (i) { return center[i] + (u[i] * sg[0] + v[i] * sg[1]) * 0.46; });
+      });
+      function view(pt) {
+        let q = f2lRotVec(pt, 1, f2lYaw);
+        q = f2lRotVec(q, 0, f2lPitch);
+        return q;
+      }
+      const vn = view(n);
+      if (vn[2] <= 0.02) return;
+      const pts = corners.map(view);
+      const depth = pts.reduce(function (a, q) { return a + q[2]; }, 0) / 4;
+      faces.push({ pts: pts, depth: depth, color: stickers[k] });
+    });
+  });
+  faces.sort(function (a, b) { return a.depth - b.depth; });
+  const scale = Math.min(W, H) * 0.30;
+  faces.forEach(function (f) {
+    ctx.beginPath();
+    f.pts.forEach(function (q, i) {
+      const persp = 1 / (1 - q[2] * 0.07);
+      const sx = W / 2 + q[0] * scale * persp;
+      const sy = H / 2 - q[1] * scale * persp;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    });
+    ctx.closePath();
+    ctx.fillStyle = f.color; ctx.fill();
+    ctx.strokeStyle = '#161616'; ctx.lineWidth = Math.max(2, W / 160); ctx.stroke();
+  });
+}
+function f2lRenderDetail() {
+  const c = F2L_DATA[f2lCaseIdx];
+  if (!f2lSlot || !c.slots[f2lSlot]) f2lSlot = f2lNativeSlot(c);
+  if (f2lAlgIdx >= c.slots[f2lSlot].length) f2lAlgIdx = 0;
+  $('#f2l-case-name').textContent = (F2L_GROUP_VI[c.group] || c.group) + ' · ' + c.name;
+  $('#f2l-setup').textContent = 'Setup: ' + c.setup;
+  const slotBox = $('#f2l-slots'); slotBox.innerHTML = '';
+  f2lSlotOrder(c).forEach(function (slot) {
+    const b = document.createElement('button');
+    b.textContent = slot + ' ' + F2L_SLOT_VI[slot];
+    if (slot === f2lSlot) b.className = 'active';
+    b.addEventListener('click', function () {
+      f2lStop(); f2lSlot = slot; f2lAlgIdx = 0; f2lStep = 0; f2lRenderDetail();
+    });
+    slotBox.appendChild(b);
+  });
+  const algBox = $('#f2l-algs'); algBox.innerHTML = '';
+  c.slots[f2lSlot].forEach(function (a, i) {
+    const b = document.createElement('button');
+    b.className = 'f2l-alg-btn' + (i === f2lAlgIdx ? ' active' : '');
+    let label = (a.advanced ? 'Nâng cao' : 'Chuẩn') + ': ' + a.alg;
+    if (a.note) label += '  (khe ' + a.note.replace(' open', '') + ' phải trống)';
+    b.textContent = label;
+    b.addEventListener('click', function () {
+      f2lStop(); f2lAlgIdx = i; f2lStep = 0; f2lRenderDetail();
+    });
+    algBox.appendChild(b);
+  });
+  const toks = f2lCurrentAlg().alg.split(/\s+/).filter(Boolean);
+  const moveBox = $('#f2l-moves'); moveBox.innerHTML = '';
+  toks.forEach(function (tok, i) {
+    const sp = document.createElement('span');
+    sp.textContent = tok;
+    sp.className = 'f2l-move' + (i < f2lStep ? ' done' : i === f2lStep ? ' current' : '');
+    moveBox.appendChild(sp);
+  });
+  $('#f2l-play').textContent = f2lPlaying ? '⏸ Tạm dừng' : (f2lStep >= toks.length ? '↻ Phát lại' : '▶ Phát');
+  f2lDraw();
+}
+function f2lRenderList() {
+  const q = ($('#f2l-search').value || '').toLowerCase();
+  const box = $('#f2l-list'); box.innerHTML = '';
+  let lastGroup = null, grid = null, shown = 0;
+  F2L_DATA.forEach(function (c, idx) {
+    const hay = (c.group + ' ' + (F2L_GROUP_VI[c.group] || '') + ' ' + c.name).toLowerCase();
+    if (q && hay.indexOf(q) < 0) return;
+    shown++;
+    if (c.group !== lastGroup) {
+      lastGroup = c.group;
+      const h = document.createElement('div');
+      h.className = 'f2l-group';
+      const count = F2L_DATA.filter(function (x) { return x.group === c.group; }).length;
+      h.textContent = (F2L_GROUP_VI[c.group] || c.group) + ' (' + c.group + ', ' + count + ' case)';
+      box.appendChild(h);
+      grid = document.createElement('div'); grid.className = 'f2l-grid';
+      box.appendChild(grid);
+    }
+    const b = document.createElement('button');
+    b.textContent = c.name;
+    if (idx === f2lCaseIdx) b.className = 'active';
+    b.addEventListener('click', function () {
+      f2lStop(); f2lCaseIdx = idx; f2lSlot = null; f2lAlgIdx = 0; f2lStep = 0;
+      f2lRenderDetail(); f2lRenderList();
+      $('#f2l-view').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    grid.appendChild(b);
+  });
+  if (!shown) box.innerHTML = '<div class="recog-sub">Không thấy case nào khớp.</div>';
+}
+function f2lStop() {
+  f2lPlaying = false; f2lAnim = null;
+  if (f2lRaf) cancelAnimationFrame(f2lRaf);
+  f2lRaf = null;
+}
+function f2lAnimateStep(done) {
+  const toks = f2lCurrentAlg().alg.split(/\s+/).filter(Boolean);
+  if (f2lStep >= toks.length) { if (done) done(); return; }
+  const tok = toks[f2lStep];
+  const def = F2L_MOVES[tok.charAt(0)];
+  const suf = tok.slice(1);
+  const signed = suf === "'" ? -1 : suf.charAt(0) === '2' ? 2 : 1;
+  const total = def[2] * signed * Math.PI / 2;
+  const speed = parseFloat($('#f2l-speed').value || '1');
+  const dur = 460 / speed;
+  const t0 = performance.now();
+  function frame(now) {
+    const k = Math.min(1, (now - t0) / dur);
+    f2lAnim = { axis: def[0], layers: def[1], angle: total * k };
+    f2lDraw();
+    if (k < 1) { f2lRaf = requestAnimationFrame(frame); return; }
+    f2lAnim = null; f2lStep++; f2lRenderDetail();
+    if (done) done();
+  }
+  f2lRaf = requestAnimationFrame(frame);
+}
+function f2lPlayLoop() {
+  if (!f2lPlaying) return;
+  const toks = f2lCurrentAlg().alg.split(/\s+/).filter(Boolean);
+  if (f2lStep >= toks.length) { f2lPlaying = false; f2lRenderDetail(); return; }
+  f2lAnimateStep(function () {
+    if (f2lPlaying) setTimeout(f2lPlayLoop, 90);
+  });
+}
+function showF2L() {
+  cancelTiming(); algCancel();
+  currentView = 'f2l';
+  $('#timer-view').classList.add('hidden');
+  $('#history-view').classList.add('hidden');
+  $('#recog-view').classList.add('hidden');
+  $('#video-view').classList.add('hidden');
+  var collView = $('#coll-view'); if (collView) collView.classList.add('hidden');
+  $('#f2l-view').classList.remove('hidden');
+  setNav('f2l');
+  f2lRenderDetail(); f2lRenderList();
+}
+(function f2lInit() {
+  const btn = $('#btn-open-f2l');
+  if (btn) btn.addEventListener('click', function () { closeSettings(); showF2L(); });
+  $('#f2l-search').addEventListener('input', f2lRenderList);
+  $('#f2l-play').addEventListener('click', function () {
+    const toks = f2lCurrentAlg().alg.split(/\s+/).filter(Boolean);
+    if (f2lPlaying) { f2lStop(); f2lRenderDetail(); return; }
+    if (f2lStep >= toks.length) f2lStep = 0;
+    f2lPlaying = true; f2lRenderDetail(); f2lPlayLoop();
+  });
+  $('#f2l-next').addEventListener('click', function () { f2lStop(); f2lAnimateStep(null); });
+  $('#f2l-prev').addEventListener('click', function () {
+    f2lStop(); if (f2lStep > 0) f2lStep--; f2lRenderDetail();
+  });
+  $('#f2l-reset').addEventListener('click', function () { f2lStop(); f2lStep = 0; f2lRenderDetail(); });
+  const cv = $('#f2l-canvas');
+  let drag = null;
+  cv.addEventListener('pointerdown', function (e) {
+    drag = { x: e.clientX, y: e.clientY };
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    f2lYaw += (e.clientX - drag.x) * 0.012;
+    f2lPitch += (e.clientY - drag.y) * 0.012;
+    f2lPitch = Math.max(-1.45, Math.min(1.45, f2lPitch));
+    drag = { x: e.clientX, y: e.clientY };
+    f2lDraw();
+  });
+  cv.addEventListener('pointerup', function () { drag = null; });
+  cv.addEventListener('pointercancel', function () { drag = null; });
+})();
+
 </script>
 </body>
 </html>

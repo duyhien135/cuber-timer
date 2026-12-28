@@ -39,8 +39,8 @@ android {
         applicationId = "com.example.cubetimer"
         minSdk = 26
         targetSdk = 35
-        versionCode = 43
-        versionName = "9"
+        versionCode = 44
+        versionName = "10"
     }
 
     buildTypes {

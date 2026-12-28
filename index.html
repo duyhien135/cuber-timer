@@ -282,12 +282,6 @@
   .coll-net .st { width: 17px; height: 17px; margin: 1px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.18); }
   .coll-net .st.blank { background: transparent !important; border-color: transparent; }
   .coll-alg { font-family: 'SF Mono', Consolas, monospace; font-size: 13px; line-height: 1.5; word-break: break-word; }
-  /* Banner mốc ngày kế hoạch slow turning 2 tháng (v3.7). */
-  .slow-plan-banner { margin: 10px 16px 0; background: #fff3e0; border: 2px solid #ff9800; border-radius: 12px; padding: 10px 14px; text-align: center; }
-  .slow-plan-banner .slow-day { font-size: 20px; font-weight: 700; color: #e65100; }
-  .slow-plan-banner .slow-sub { font-size: 13px; color: #8d6e63; margin-top: 2px; }
-  .slow-plan-banner.done { background: #e8f5e9; border-color: #2e7d32; }
-  .slow-plan-banner.done .slow-day { color: #2e7d32; }
   .recog-session { font-size: 14px; color: #555; margin: 6px 0; }
   .summary-line { margin: 6px 0; font-size: 15px; line-height: 1.5; }
   .summary-line b { font-family: 'SF Mono', Consolas, monospace; }
@@ -330,7 +324,6 @@
 <div id="timer-view">
   <div class="topbar hide-while-running"><button id="btn-settings-top" aria-label="Cài đặt" title="Cài đặt">⚙️</button><div id="event-chips" class="event-chips"></div><div class="topbar-spacer"></div></div>
   <div id="mode-chips" class="mode-chips hide-while-running"></div>
-  <div id="slow-plan-banner" class="slow-plan-banner hide-while-running"></div>
   <div class="scramble-wrap hide-while-running"><div id="cross-quick" class="cross-quick hidden"></div><div class="scramble-frame"><div id="scramble" class="scramble"></div></div><div id="scramble-hint" class="scramble-hint">💡 Bấm vào scramble để xem gợi ý cross + F2L</div></div>
   <div id="record-box" class="record-box"><div class="rb-title"></div><div class="rb-sub"></div></div>
   <div id="timer-zone">
@@ -1408,7 +1401,7 @@ function generateScramble2x2RandomState() {
   return invertAlg(solAlg);
 }
 
-// Scramble chính (Full/Slow 3x3): random-state chuẩn WCA, lỗi thì dự phòng.
+// Scramble chính (Full 3x3): random-state chuẩn WCA, lỗi thì dự phòng.
 function generateScramble() {
   try { return generateScrambleRandomState(); }
   catch (e) { return generateScrambleRandomMoves(); }
@@ -1420,55 +1413,20 @@ function generateScramble2x2() {
 }
 
 // --- Chế độ tập: Full (giải cả khối), F2L (chỉ cross+F2L),
-// --- OLL / PLL (scramble chỉ xáo tầng cuối, tập riêng 1 bước),
-// --- Slow (giải chậm theo metronome 60 BPM để tập lookahead; lượt Slow
-// --- lưu riêng theo mode nên không tính vào mục tiêu ngày, chuỗi ngày
-// --- hay thống kê Full).
+// --- OLL / PLL (scramble chỉ xáo tầng cuối, tập riêng 1 bước).
+// --- Bản 10 bỏ hẳn mode Slow theo yêu cầu của cậu; dữ liệu Slow cũ
+// --- bị xóa khi mở app (xem purgeSlowData).
 const MODES = [
   { id: 'full', name: 'Full' },
   { id: 'f2l', name: 'F2L' },
   { id: 'oll', name: 'OLL' },
   { id: 'pll', name: 'PLL' },
-  { id: 'slow', name: 'Slow' },
 ];
 function modeName(mode) {
   for (let i = 0; i < MODES.length; i++) if (MODES[i].id === mode) return MODES[i].name;
   return 'Full';
 }
 
-// --- Kế hoạch slow turning 2 tháng (v3.7) ---
-// --- Bắt đầu 26/11/2026, 60 ngày, hết ngày 24/01/2027. Trong hạn thì app
-// --- mặc định mở Slow và khóa Full; sau ngày 60 thì Full mở lại bình thường.
-const SLOW_PLAN_START = { y: 2026, m: 10, d: 26 }; // tháng 10 = tháng 11
-const SLOW_PLAN_DAYS = 60;
-function slowPlanDay() {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const start = new Date(SLOW_PLAN_START.y, SLOW_PLAN_START.m, SLOW_PLAN_START.d);
-  const diff = Math.round((today - start) / 86400000) + 1;
-  if (diff < 1) return 0; // chưa tới ngày bắt đầu
-  if (diff > SLOW_PLAN_DAYS) return SLOW_PLAN_DAYS + 1; // đã xong 60 ngày
-  return diff;
-}
-function slowPlanActive() { const d = slowPlanDay(); return d >= 1 && d <= SLOW_PLAN_DAYS; }
-function renderSlowPlanBanner() {
-  const el = document.getElementById('slow-plan-banner');
-  if (!el) return;
-  const d = slowPlanDay();
-  if (d >= 1 && d <= SLOW_PLAN_DAYS) {
-    el.classList.remove('hidden', 'done');
-    el.innerHTML = '<div class="slow-day">ngày thứ ' + d + '...</div>' +
-      '<div class="slow-sub">Slow turning 2 tháng — còn ' + (SLOW_PLAN_DAYS - d) + ' ngày nữa · Full đã mở khóa</div>';
-  } else if (d > SLOW_PLAN_DAYS) {
-    el.classList.remove('hidden');
-    el.classList.add('done');
-    el.innerHTML = '<div class="slow-day">Đã xong 2 tháng slow turning!</div>' +
-      '<div class="slow-sub">Full đã mở khóa — giải thoải mái nhé</div>';
-  } else {
-    el.classList.add('hidden');
-    el.innerHTML = '';
-  }
-}
 // Case của scramble hiện tại (chế độ PLL): tên case, để lưu vào lượt giải.
 let currentStageCase = null;
 // Scramble OLL: nghịch đảo của 1 alg OLL ngẫu nhiên (đủ 57 case) — áp
@@ -1635,10 +1593,6 @@ function consistencyCount(times, band) {
   return n;
 }
 
-// --- Nhịp metronome slow solve ---
-const SLOW_BPM_MIN = 60;    // nhịp khởi điểm slow solve: 60 BPM = 1 nước/giây
-const SLOW_BPM_MAX = 180;   // trần nhịp slow: 180 BPM = 3 nước/giây (~75% tốc độ hiện tại ~4 nước/giây)
-const SLOW_BPM_STEP = 1.1;  // mỗi lần tăng nhịp: +10%
 
 
 /* __PURE_END__ */
@@ -1753,8 +1707,8 @@ function refreshDaily() {
 // Sự kiện hiện tại: '3x3' (mặc định) hoặc '2x2'. Lượt cũ không có event thì tính là 3x3.
 function currentEvent() { return settings.event === '2x2' ? '2x2' : '3x3'; }
 function solveEvent(s) { return (s && s.event === '2x2') ? '2x2' : '3x3'; }
-// Tách bước chỉ áp dụng cho Full/Slow (3x3): chạm tách Cross/F2L/LL.
-function splitAllowedMode() { const m = settings.mode || 'full'; return m === 'full' || m === 'slow'; }
+// Tách bước chỉ áp dụng cho Full (3x3): chạm tách Cross/F2L/LL.
+function splitAllowedMode() { const m = settings.mode || 'full'; return m === 'full'; }
 // ev không truyền thì lấy sự kiện hiện tại; truyền '3x3' tường minh cho
 // các logic chỉ thuộc về 3x3 (mục tiêu ngày, bậc thang, luyện tập).
 function modeSolves(mode, ev) {
@@ -1860,15 +1814,6 @@ function refreshSchedule() {
     schedule = { date: todayStr(), items: [false, false, false, false] };
     saveSchedule();
   }
-}
-// Bản 5 bỏ phần Luyện tập; chỉ đọc lại nhịp slow đã lưu trong dữ liệu cũ
-// (key vẫn nằm trong BACKUP_KEYS để sao lưu/khôi phục không mất dữ liệu).
-function loadSlowBpm() {
-  try {
-    const t = JSON.parse(localStorage.getItem(LS_TRAINING) || '{}');
-    if (t && typeof t.slowBpm === 'number') return Math.min(SLOW_BPM_MAX, Math.max(SLOW_BPM_MIN, Math.round(t.slowBpm)));
-  } catch (e) {}
-  return SLOW_BPM_MIN;
 }
 
 // --- Sao lưu / khôi phục JSON: lịch sử nằm trong localStorage, gỡ app
@@ -1977,6 +1922,26 @@ function saveAlgTimes() {
 let solves = loadSolves();
 let settings = loadSettings();
 
+// --- Bản 10: bỏ mode Slow, xóa dữ liệu Slow cũ (cậu chốt 28/12/2026).
+// Chạy mỗi lần mở app: lượt mode 'slow' bị lọc khỏi lịch sử và ghi lại
+// localStorage ngay, mode đã lưu là 'slow' thì về Full, nhịp slow trong
+// dữ liệu training cũ cũng xóa. Khôi phục sao lưu cũ có Slow cũng bị
+// lọc ở lần mở app kế tiếp.
+function purgeSlowData() {
+  const before = solves.length;
+  solves = solves.filter(function (sv) { return (sv.mode || 'full') !== 'slow'; });
+  if (solves.length !== before) saveSolves();
+  if (settings.mode === 'slow') { settings.mode = 'full'; saveSettings(); }
+  try {
+    const t = JSON.parse(localStorage.getItem(LS_TRAINING) || '{}');
+    if (t && typeof t === 'object' && 'slowBpm' in t) {
+      delete t.slowBpm;
+      localStorage.setItem(LS_TRAINING, JSON.stringify(t));
+    }
+  } catch (e) {}
+}
+purgeSlowData();
+
 // --- Nền sau giải v3.13 ---
 // Ảnh cậu bé đội mũ đỏ làm nền sau mỗi lượt giải xong; giải 3x3 dưới 11s
 // hoặc 2x2 dưới 4s thì phát video Gohan hét (có tiếng) thay cho ảnh.
@@ -2041,7 +2006,6 @@ let streak = loadStreak();
 let recogTimes = loadRecog();
 let algTimes = loadAlgTimes();
 let schedule = loadSchedule();
-let slowBpm = loadSlowBpm();
 let currentView = 'timer'; // 'timer' | 'history' | 'recog' | 'video'
 let detailSolveId = null;
 // Chế độ chọn để xóa trong Lịch sử: bấm nút "Chọn để xóa" rồi chạm vào
@@ -2115,7 +2079,7 @@ function handleTap() {
   if (currentView !== 'timer' || modalOpen() || inputFocused()) return;
   ensureAudio();
   if (phase === 'running') {
-    // Tách bước đang bật (chỉ ở Full/Slow 3x3): chạm = tách bước tiếp theo,
+    // Tách bước đang bật (chỉ ở Full 3x3): chạm = tách bước tiếp theo,
     // chạm lần 4 mới dừng. Nhấn giữ 0,6s hoặc bấm phím khác để dừng ngay.
     if (settings.splitMode && currentEvent() === '3x3' && splitAllowedMode()) advanceSplit();
     else stopSolve();
@@ -2179,12 +2143,12 @@ function stopSolve() {
   const newTime = raw + (pendingPlus2 ? PLUS2_MS : 0);
   const mode = settings.mode || 'full';
   lastStopAt = performance.now();
-  // Lượt dưới 5s ở Full/F2L/Slow là bấm nhầm (trình cậu không giải dưới 5s
-  // được, còn Slow thì còn chậm hơn nữa): bỏ luôn, không lưu, không hỏi,
+  // Lượt dưới 5s ở Full/F2L là bấm nhầm (trình cậu không giải dưới 5s
+  // được): bỏ luôn, không lưu, không hỏi,
   // không thông báo. Không áp dụng cho OLL/PLL vì drill tầng cuối dưới 5s
   // là bình thường.
-  // Lượt dưới 5s ở Full/F2L/Slow 3x3 là bấm nhầm; 2x2 giải dưới 5s là bình thường nên không bỏ.
-  const skipSave = currentEvent() === '3x3' && (mode === 'full' || mode === 'f2l' || mode === 'slow') && newTime < 5000;
+  // Lượt dưới 5s ở Full/F2L 3x3 là bấm nhầm; 2x2 giải dưới 5s là bình thường nên không bỏ.
+  const skipSave = currentEvent() === '3x3' && (mode === 'full' || mode === 'f2l') && newTime < 5000;
   // Tách bước: lưu từ khi đã tách cross; F2L/LL chỉ lưu khi đã tách F2L
   // và mốc tách cách lúc dừng > 0,5s (tránh trường hợp quên tách rồi chạm
   // vội lúc cuối). Lượt cũ chưa có cross thì cross = null.
@@ -2198,9 +2162,8 @@ function stopSolve() {
       splits.ll = Math.floor((raw - splitF2lMs - (pause || 0)) / 10) * 10;
     }
   }
-  // Slow không có kỉ lục: lượt Slow "nhanh nhất" không có nghĩa gì
   // (mục đích là chậm mà không dừng), nên không hiện khung chúc mừng.
-  const record = (skipSave || mode === 'slow') ? null : checkRecord(modeSolves(mode), newTime);
+  const record = skipSave ? null : checkRecord(modeSolves(mode), newTime);
   let saved = null;
   if (!skipSave) {
     saved = {
@@ -2335,7 +2298,7 @@ function checkRestReminder() {
     showGoalOverlay('😴', 'Nghỉ chút đi!', 'Hôm nay đã giải ' + todayAll.length + ' lượt (' + Math.round(totalMs / 60000) + ' phút) — nghỉ tay rồi quay lại sau, giải bừa nhiều không tiến bộ đâu.');
   }
 }
-// Tách bước khi đang giải (chế độ Full/Slow 3x3, khi Tách bước đang bật):
+// Tách bước khi đang giải (chế độ Full 3x3, khi Tách bước đang bật):
 // chạm 1 = hết cross, chạm 2 = hết F2L, chạm 3 = bắt đầu LL (khoảng giữa
 // là thời gian ngập ngừng), chạm 4 = dừng. Rung nhẹ mỗi lần tách để biết đã ghi mốc.
 function advanceSplit() {
@@ -2377,12 +2340,7 @@ function metroTick() {
 }
 function startMetronome() {
   stopMetronome();
-  // Mode Slow: luôn bật metronome dù cài đặt tắt — nhịp chậm đều là điểm
-  // mấu chốt của bài lookahead. Nhịp bắt đầu 60 BPM (1 nước/giây, đúng
-  // nhịp slow solve chuẩn trong guide), lấy nhịp đã lưu từ dữ liệu cũ.
-  const isSlow = (settings.mode || 'full') === 'slow';
-  if (!settings.metronome && !isSlow) return;
-  const bpm = isSlow ? slowBpm : (settings.metronomeBpm || 120);
+  const bpm = settings.metronomeBpm || 120;
   metroTimer = setInterval(metroTick, 60000 / bpm);
 }
 function stopMetronome() {
@@ -2641,14 +2599,13 @@ function statsRowHTML() {
 
 function renderTimer() {
   $('#scramble').textContent = currentScramble;
-  // Dòng gợi ý "bấm vào scramble" chỉ có ý nghĩa ở Full/F2L/Slow 3x3.
+  // Dòng gợi ý "bấm vào scramble" chỉ có ý nghĩa ở Full/F2L 3x3.
   var m = settings.mode || 'full';
   var is3x3 = currentEvent() === '3x3';
-  $('#scramble-hint').classList.toggle('hidden', !is3x3 || (m !== 'full' && m !== 'f2l' && m !== 'slow'));
+  $('#scramble-hint').classList.toggle('hidden', !is3x3 || (m !== 'full' && m !== 'f2l'));
   updateCrossQuick();
   $('#stats-row').innerHTML = statsRowHTML();
   updateClock();
-  renderSlowPlanBanner();
 }
 
 // +2 / DNF cho một lượt giải (dùng trong chi tiết Lịch sử).
@@ -2959,8 +2916,8 @@ function closeSettings() {
 
 // --- Chip chọn chế độ ở màn Timer và Lịch sử ---
 function visibleModes() {
-  // 2x2 không có F2L/OLL/PLL riêng: chỉ hiện Full và Slow.
-  if (currentEvent() === '2x2') return MODES.filter(function (m) { return m.id === 'full' || m.id === 'slow'; });
+  // 2x2 không có F2L/OLL/PLL riêng: chỉ hiện Full.
+  if (currentEvent() === '2x2') return MODES.filter(function (m) { return m.id === 'full'; });
   return MODES;
 }
 function renderModeChips(where) {
@@ -2999,8 +2956,8 @@ function setEvent(ev) {
 }
 function setMode(mode) {
   if (phase !== 'idle') return; // đang bấm giờ thì không đổi chế độ
-  // Bản 6: Full đã mở khóa hẳn theo yêu cầu của cậu, không còn khóa
-  // theo kế hoạch slow turning nữa.
+  // Bản 10: mode Slow đã bỏ; mode lạ (vd dữ liệu cũ) ép về Full.
+  if (!MODES.some(function (m) { return m.id === mode; })) mode = 'full';
   // 2x2 không có F2L/OLL/PLL: ép về Full.
   if (currentEvent() === '2x2' && (mode === 'f2l' || mode === 'oll' || mode === 'pll')) mode = 'full';
   settings.mode = mode;
@@ -4153,13 +4110,13 @@ function getHintWorker() {
 }
 
 // Mở panel gợi ý cho scramble hiện tại. Mặc định panel ẩn; chỉ mở khi
-// bấm vào scramble. Chỉ có ý nghĩa ở chế độ Full/F2L/Slow (scramble đủ
+// bấm vào scramble. Chỉ có ý nghĩa ở chế độ Full/F2L (scramble đủ
 // 20 nước); ở OLL/PLL cross đã xong sẵn nên không mở.
 function openHintPanel(scramble) {
   var mode = settings.mode || 'full';
   // Scramble truyền vào (bài inspection: scramble của lượt vừa giải) thì
   // tin luôn, không cần kiểm tra mode hiện tại.
-  if (!scramble && (currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow'))) return;
+  if (!scramble && (currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l'))) return;
   var sc = scramble || currentScramble;
   hintCurrentScramble = sc;
   $('#hint-modal').classList.remove('hidden');
@@ -4228,7 +4185,7 @@ function updateCrossQuick() {
   const el = $('#cross-quick');
   if (!el) return;
   const m = settings.mode || 'full';
-  if (currentEvent() !== '3x3' || (m !== 'full' && m !== 'f2l' && m !== 'slow')) {
+  if (currentEvent() !== '3x3' || (m !== 'full' && m !== 'f2l')) {
     el.classList.add('hidden');
     el.innerHTML = '';
     crossQuickFor = null;
@@ -4404,18 +4361,18 @@ $('#btn-summary').addEventListener('click', openSummary);
 $('#summary-close').addEventListener('click', closeSummary);
 $('#hint-close').addEventListener('click', closeHintPanel);
 // Bấm vào scramble: mở panel gợi ý cross + F2L (chỉ ở chế độ Full/F2L/
-// Slow và khi không đang chạy giờ). Chặn lan sự kiện để không kích hoạt
+// khi không đang chạy giờ). Chặn lan sự kiện để không kích hoạt
 // đồng hồ kiểu stackmat; ở chế độ OLL/PLL hoặc đang chạy thì để mặc định
 // (bấm giờ bình thường — scramble đó không có cross để gợi ý).
 $('#scramble').addEventListener('pointerup', function (e) {
   var mode = settings.mode || 'full';
-  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow')) return;
+  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l')) return;
   e.stopPropagation();
   openHintPanel();
 });
 $('#scramble').addEventListener('pointerdown', function (e) {
   var mode = settings.mode || 'full';
-  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && mode !== 'slow')) return;
+  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l')) return;
   e.stopPropagation();
 });
 $('#btn-recog-new').addEventListener('click', recogNewCase);
@@ -4593,7 +4550,7 @@ $('#set-metro').checked = !!settings.metronome;
 $('#set-bpm').value = settings.metronomeBpm || 120;
 $('#set-hidetime').checked = !!settings.hideTime;
 $('#set-sounds').checked = settings.recordSounds !== false;
-if (!settings.mode) settings.mode = 'full';
+if (!settings.mode || !MODES.some(function (m) { return m.id === settings.mode; })) settings.mode = 'full';
 if (!settings.event) settings.event = '3x3';
 // 2x2 không có F2L/OLL/PLL: ép về Full.
 if (settings.event === '2x2' && (settings.mode === 'f2l' || settings.mode === 'oll' || settings.mode === 'pll')) settings.mode = 'full';

@@ -4149,109 +4149,394 @@ function solveHints(scramble) {
   };
 }
 
-// ---------- Bản 12: giải toàn bộ cross + 4 cặp F2L ----------
-// Cách người giải thật: đưa góc/cạnh của cặp lên tầng U bằng trigger của
-// khe đang chứa mảnh (trigger chỉ phá khe đó, giữ cross + các cặp đã xong),
-// thử 4 biến thể trigger, rồi chèn cặp bằng IDA* giới hạn ở mặt U + 2 mặt
-// của khe đích. Nhanh và công thức dạng trigger quen tay, thay vì IDA*
-// tối ưu toàn cục (có scramble mất >10 giây để chứng minh tối ưu).
-function preserveHeuristic(s, slots) {
-  var h = crossDist[crossIndexFromState(s)];
-  for (var i = 0; i < slots.length; i++) {
-    var ph = pairHeuristic(s, slots[i]);
-    if (ph > h) h = ph;
-  }
-  return h;
+// ---------- Bản 13: giải cross + 4 cặp F2L bằng dữ liệu F2L 77 case ----------
+// Công thức từng cặp lấy nguyên văn từ F2L_DATA (77 case, 374 thuật toán
+// của phần Luyện F2L bản 8), main thread gửi dữ liệu sang Worker. Chỉ thêm
+// nước chỉnh U (U/U2/U') trước công thức để căn cặp. Khi cặp ở cấu hình
+// không có trong 77 case (vd cả góc và cạnh đều sai khe), dùng một công
+// thức trigger ngắn cũng trong F2L_DATA để đưa cặp lên tầng U rồi mới áp
+// công thức của case khớp. Không tự chế công thức ngoài dữ liệu.
+// Mô hình tọa độ 26 cubie hỗ trợ cả xoay y, wide move (f/r/l/d) và slice S
+// xuất hiện trong thuật toán của dữ liệu.
+var FD_DIRS = [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+var FD_DIR_IDX = {};
+FD_DIRS.forEach(function (d, i) { FD_DIR_IDX[d.join(',')] = i; });
+var FD_OPP = [1, 0, 3, 2, 5, 4];
+var FD_POS = [], FD_POS_IDX = {};
+for (var fdx = -1; fdx <= 1; fdx++) for (var fdy = -1; fdy <= 1; fdy++) for (var fdz = -1; fdz <= 1; fdz++) {
+  if (!fdx && !fdy && !fdz) continue;
+  FD_POS_IDX[[fdx, fdy, fdz].join(',')] = FD_POS.length;
+  FD_POS.push([fdx, fdy, fdz]);
 }
-var SLOT_FACES = { FR: ['U', 'R', 'F'], FL: ['U', 'L', 'F'], BR: ['U', 'R', 'B'], BL: ['U', 'L', 'B'] };
-var SLOT_TRIGGERS = {
-  FR: ["R U R'", "R U' R'", "F' U' F", "F' U F"],
-  FL: ["L' U' L", "L' U L", "F U F'", "F U' F'"],
-  BR: ["R' U' R", "R' U R", "B U B'", "B U' B'"],
-  BL: ["L U L'", "L U' L'", "B' U' B", "B' U B"]
+var FD_MOVES = {
+  U: [1, [1], -1], D: [1, [-1], 1], R: [0, [1], -1], L: [0, [-1], 1],
+  F: [2, [1], -1], B: [2, [-1], 1],
+  u: [1, [0, 1], -1], d: [1, [0, -1], 1], r: [0, [0, 1], -1], l: [0, [0, -1], 1],
+  f: [2, [0, 1], -1], b: [2, [0, -1], 1],
+  M: [0, [0], 1], E: [1, [0], 1], S: [2, [0], -1],
+  x: [0, [-1, 0, 1], -1], y: [1, [-1, 0, 1], -1], z: [2, [-1, 0, 1], -1]
 };
-function simplifyMoves(moves) {
-  var stack = [];
-  for (var i = 0; i < moves.length; i++) {
-    var tok = moves[i], face = tok.charAt(0), suf = tok.slice(1);
-    var exp = suf === "'" ? 3 : suf === '2' ? 2 : 1;
-    if (stack.length && stack[stack.length - 1].face === face) {
-      exp = (stack.pop().exp + exp) % 4;
-      if (exp) stack.push({ face: face, exp: exp });
-    } else stack.push({ face: face, exp: exp });
+function fdRotQ(v, axis, q) {
+  var x = v[0], y = v[1], z = v[2];
+  for (var i = 0; i < ((q % 4) + 4) % 4; i++) {
+    if (axis === 0) { var t = y; y = -z; z = t; }
+    else if (axis === 1) { var t2 = x; x = z; z = -t2; }
+    else { var t3 = x; x = -y; y = t3; }
   }
-  return stack.map(function (x) { return x.face + (x.exp === 1 ? '' : x.exp === 2 ? '2' : "'"); });
+  return [x, y, z];
 }
-// IDA* chèn cặp: chỉ dùng mặt U + 2 mặt của khe, mục tiêu gồm cross +
-// cặp đích + các cặp đã xong. Heuristic max khoảng cách từng phần.
-function idaRestricted(startState, slotIdx, preserve, faces, maxDepth, nodeCap) {
-  var slots = [slotIdx].concat(preserve);
-  var s = cloneState(startState);
-  var h0 = preserveHeuristic(s, slots);
-  if (h0 === 0) return [];
-  var tokens = [];
-  faces.forEach(function (f) { tokens.push(f, f + "'", f + '2'); });
-  var nodes = 0, path = [], aborted = false;
-  function dfs(g, bound, prevFace) {
-    if (aborted) return false;
-    if (++nodes > nodeCap) { aborted = true; return false; }
-    var h = preserveHeuristic(s, slots);
-    if (g + h > bound) return false;
-    if (h === 0) return true;
-    if (g === bound) return false;
-    var cands = [];
-    for (var t = 0; t < tokens.length; t++) {
-      var tok = tokens[t];
-      if (tok.charAt(0) === prevFace) continue;
-      applyTokenInPlace(s, tok);
-      var nh = preserveHeuristic(s, slots);
-      undoTokenInPlace(s, tok);
-      if (g + 1 + nh <= bound) cands.push({ tok: tok, h: nh });
-    }
-    cands.sort(function (a, b) { return a.h - b.h; });
-    for (var i = 0; i < cands.length; i++) {
-      applyTokenInPlace(s, cands[i].tok);
-      path.push(cands[i].tok);
-      if (dfs(g + 1, bound, cands[i].tok.charAt(0))) return true;
-      path.pop();
-      undoTokenInPlace(s, cands[i].tok);
-      if (aborted) return false;
-    }
-    return false;
+var FD_TOK_TRANS = {};
+function fdTokenTrans(tok) {
+  if (FD_TOK_TRANS[tok]) return FD_TOK_TRANS[tok];
+  var def = FD_MOVES[tok.charAt(0)], suf = tok.slice(1);
+  var times = suf.charAt(0) === '2' ? 2 : suf === "'" ? 3 : 1;
+  var dest = new Array(26), moved = new Array(26), i, t;
+  for (i = 0; i < 26; i++) {
+    var p = FD_POS[i];
+    moved[i] = def[1].indexOf(p[def[0]]) >= 0;
+    if (moved[i]) for (t = 0; t < times; t++) p = fdRotQ(p, def[0], def[2]);
+    dest[i] = FD_POS_IDX[p.join(',')];
   }
-  for (var bound = h0; bound <= maxDepth; bound++) {
-    path.length = 0;
-    if (dfs(0, bound, '')) return path.slice();
-    if (aborted) return null;
+  var oriTrans = new Array(216), oriInv = new Array(216);
+  for (var code = 0; code < 216; code++) {
+    var imgs = [Math.floor(code / 36), Math.floor(code / 6) % 6, code % 6];
+    var out = imgs.map(function (d) {
+      var v = FD_DIRS[d];
+      for (var tt = 0; tt < times; tt++) v = fdRotQ(v, def[0], def[2]);
+      return FD_DIR_IDX[v.join(',')];
+    });
+    oriTrans[code] = out[0] * 36 + out[1] * 6 + out[2];
+  }
+  for (var c2 = 0; c2 < 216; c2++) oriInv[oriTrans[c2]] = c2;
+  return FD_TOK_TRANS[tok] = { dest: dest, moved: moved, oriTrans: oriTrans, oriInv: oriInv };
+}
+var FD_IDENTITY_ORI = 16; // ảnh của +x,+y,+z là 0,2,4
+function fdSolvedState() {
+  return { cubie: FD_POS.map(function (_, i) { return i; }),
+           ori: FD_POS.map(function () { return FD_IDENTITY_ORI; }) };
+}
+function fdCopyState(st) { return { cubie: st.cubie.slice(), ori: st.ori.slice() }; }
+var fdScratchCubie = new Array(26), fdScratchOri = new Array(26);
+function fdApplyTokInPlace(st, tok) {
+  var tr = fdTokenTrans(tok), i;
+  for (i = 0; i < 26; i++) { fdScratchCubie[i] = st.cubie[i]; fdScratchOri[i] = st.ori[i]; }
+  for (i = 0; i < 26; i++) {
+    var d = tr.dest[i];
+    st.cubie[d] = fdScratchCubie[i];
+    st.ori[d] = tr.moved[i] ? tr.oriTrans[fdScratchOri[i]] : fdScratchOri[i];
+  }
+}
+function fdUndoTokInPlace(st, tok) {
+  var tr = fdTokenTrans(tok), i;
+  for (i = 0; i < 26; i++) { fdScratchCubie[i] = st.cubie[i]; fdScratchOri[i] = st.ori[i]; }
+  for (i = 0; i < 26; i++) {
+    var d = tr.dest[i];
+    st.cubie[i] = fdScratchCubie[d];
+    st.ori[i] = tr.moved[i] ? tr.oriInv[fdScratchOri[d]] : fdScratchOri[d];
+  }
+}
+function fdApplyToks(st, toks) {
+  var s = fdCopyState(st);
+  toks.forEach(function (t) { fdApplyTokInPlace(s, t); });
+  return s;
+}
+var fdInvCache = {};
+function fdStickerHomeDir(oriCode, currentDir) {
+  var inv = fdInvCache[oriCode];
+  if (!inv) {
+    var imgs = [Math.floor(oriCode / 36), Math.floor(oriCode / 6) % 6, oriCode % 6];
+    var homeImgs = [imgs[0], FD_OPP[imgs[0]], imgs[1], FD_OPP[imgs[1]], imgs[2], FD_OPP[imgs[2]]];
+    inv = new Array(6);
+    homeImgs.forEach(function (cur, home) { inv[cur] = home; });
+    fdInvCache[oriCode] = inv;
+  }
+  return inv[currentDir];
+}
+function fdCenterColor(st, dir) {
+  return fdStickerHomeDir(st.ori[FD_POS_IDX[FD_DIRS[dir].join(',')]], dir);
+}
+function fdCenters(st) {
+  return [0, 1, 2, 3, 4, 5].map(function (d) { return fdCenterColor(st, d); });
+}
+var FD_SLOT_POS = {
+  FR: { corner: [1, -1, 1], edge: [1, 0, 1] }, FL: { corner: [-1, -1, 1], edge: [-1, 0, 1] },
+  BR: { corner: [1, -1, -1], edge: [1, 0, -1] }, BL: { corner: [-1, -1, -1], edge: [-1, 0, -1] }
+};
+var FD_SLOT_IDX = {};
+Object.keys(FD_SLOT_POS).forEach(function (s) {
+  FD_SLOT_IDX[s] = { corner: FD_POS_IDX[FD_SLOT_POS[s].corner.join(',')],
+                     edge: FD_POS_IDX[FD_SLOT_POS[s].edge.join(',')] };
+});
+function fdPosStickersMatch(st, posIdx, centers) {
+  var p = FD_POS[posIdx];
+  for (var axis = 0; axis < 3; axis++) {
+    if (!p[axis]) continue;
+    var dirVec = [axis === 0 ? p[0] : 0, axis === 1 ? p[1] : 0, axis === 2 ? p[2] : 0];
+    var dir = FD_DIR_IDX[dirVec.join(',')];
+    if (fdStickerHomeDir(st.ori[posIdx], dir) !== centers[dir]) return false;
+  }
+  return true;
+}
+function fdSlotSolved(st, slot, centers) {
+  centers = centers || fdCenters(st);
+  return fdPosStickersMatch(st, FD_SLOT_IDX[slot].corner, centers) &&
+         fdPosStickersMatch(st, FD_SLOT_IDX[slot].edge, centers);
+}
+function fdIdentityAtSlot(st, slot, centers) {
+  centers = centers || fdCenters(st);
+  var c = FD_SLOT_POS[slot].corner, dirs = [];
+  if (c[0]) dirs.push(FD_DIR_IDX[[c[0], 0, 0].join(',')]);
+  if (c[2]) dirs.push(FD_DIR_IDX[[0, 0, c[2]].join(',')]);
+  return dirs.map(function (d) { return centers[d]; }).sort(function (a, b) { return a - b; }).join('|');
+}
+function fdSolvedIdentities(st) {
+  var centers = fdCenters(st), out = [];
+  Object.keys(FD_SLOT_POS).forEach(function (slot) {
+    if (fdSlotSolved(st, slot, centers)) out.push(fdIdentityAtSlot(st, slot, centers));
+  });
+  return out;
+}
+function fdCrossSolved(st, centers) {
+  centers = centers || fdCenters(st);
+  if (centers[3] !== 3) return false;
+  var edges = [[1, -1, 0], [0, -1, 1], [-1, -1, 0], [0, -1, -1]];
+  for (var i = 0; i < edges.length; i++) {
+    if (!fdPosStickersMatch(st, FD_POS_IDX[edges[i].join(',')], centers)) return false;
+  }
+  return true;
+}
+function fdSig(st) { return st.cubie.join(',') + '|' + st.ori.join(','); }
+// Chữ ký cấu hình của một cặp, chuẩn hoá theo xoay y (khe đích về FR)
+// và nước chỉnh U, để tra case khớp trong F2L_DATA.
+function fdRotateDirY(dir, times) {
+  var v = FD_DIRS[dir];
+  for (var i = 0; i < times; i++) v = fdRotQ(v, 1, -1);
+  return FD_DIR_IDX[v.join(',')];
+}
+function fdRotatePosY(p, times) {
+  var v = p.slice();
+  for (var i = 0; i < times; i++) v = fdRotQ(v, 1, -1);
+  return v;
+}
+function fdPairSignature(st, identity) {
+  var centers = fdCenters(st), slot = null;
+  Object.keys(FD_SLOT_POS).forEach(function (s) {
+    if (fdIdentityAtSlot(st, s, centers) === identity) slot = s;
+  });
+  if (!slot) return null;
+  var c = FD_SLOT_POS[slot].corner, k = 0, xz = [c[0], c[2]];
+  while (!(xz[0] === 1 && xz[1] === 1)) {
+    var rp = fdRotatePosY([xz[0], 0, xz[1]], 1);
+    xz = [rp[0], rp[2]]; k++;
+  }
+  var colorMap = {};
+  for (var d = 0; d < 6; d++) colorMap[centers[d]] = fdRotateDirY(d, k);
+  colorMap[3] = 3; colorMap[2] = 2;
+  var ids = identity.split('|').map(Number);
+  var hx = ids.indexOf(0) >= 0 ? 1 : -1, hz = ids.indexOf(4) >= 0 ? 1 : -1;
+  var inv = new Array(26);
+  st.cubie.forEach(function (cubie, pos) { inv[cubie] = pos; });
+  function pieceSig(home) {
+    var posIdx = inv[FD_POS_IDX[home.join(',')]];
+    var p = fdRotatePosY(FD_POS[posIdx], k);
+    var imgs0 = [Math.floor(st.ori[posIdx] / 36), Math.floor(st.ori[posIdx] / 6) % 6, st.ori[posIdx] % 6];
+    var imgs = [imgs0[0], FD_OPP[imgs0[0]], imgs0[1], FD_OPP[imgs0[1]], imgs0[2], FD_OPP[imgs0[2]]];
+    var stickers = [];
+    for (var homeDir = 0; homeDir < 6; homeDir++) {
+      var axis = homeDir < 2 ? 0 : homeDir < 4 ? 1 : 2;
+      if (!home[axis]) continue;
+      if ((home[axis] > 0) !== (homeDir % 2 === 0)) continue;
+      stickers.push([colorMap[homeDir], fdRotateDirY(imgs[homeDir], k)]);
+    }
+    stickers.sort(function (a, b) { return a[0] - b[0]; });
+    return { p: p, stickers: stickers };
+  }
+  var corner = pieceSig([hx, -1, hz]), edge = pieceSig([hx, 0, hz]);
+  var variants = [];
+  for (var t = 0; t < 4; t++) {
+    var adjPiece = function (piece) {
+      if (piece.p[1] !== 1) return piece;
+      return { p: fdRotatePosY(piece.p, t),
+               stickers: piece.stickers.map(function (s) { return [s[0], fdRotateDirY(s[1], t)]; }) };
+    };
+    var c2 = adjPiece(corner), e2 = adjPiece(edge);
+    variants.push(JSON.stringify([c2.p, c2.stickers, e2.p, e2.stickers]));
+  }
+  variants.sort();
+  return variants[0];
+}
+function fdNativeSlot(c) {
+  var slots = Object.keys(c.slots);
+  for (var i = 0; i < slots.length; i++) {
+    if (c.slots[slots[i]].some(function (a) { return a.alg.split(/\\s+/)[0].charAt(0) !== 'y'; })) return slots[i];
+  }
+  return slots[0];
+}
+// Chuẩn bị danh sách thuật toán + chỉ mục chữ ký từ F2L_DATA (cache theo
+// chính mảng dữ liệu được gửi sang, không chép thêm bản sao trong Worker).
+var fdPreparedFor = null, fdPrepared = null;
+function fdPrepare(f2lData) {
+  if (fdPreparedFor === f2lData && fdPrepared) return fdPrepared;
+  var algs = [], byCase = {}, sigIndex = {};
+  f2lData.forEach(function (c) {
+    byCase[c.name] = [];
+    Object.keys(c.slots).forEach(function (slotLabel) {
+      c.slots[slotLabel].forEach(function (a) {
+        var entry = { group: c.group, caseName: c.name, slotLabel: slotLabel, alg: a.alg,
+                      toks: a.alg.split(/\\s+/).filter(Boolean), advanced: !!a.advanced, note: a.note || '' };
+        algs.push(entry);
+        byCase[c.name].push(entry);
+      });
+    });
+    var st = fdApplyToks(fdSolvedState(), c.setup.split(/\\s+/).filter(Boolean));
+    var identity = fdIdentityAtSlot(st, fdNativeSlot(c));
+    var sigv = fdPairSignature(st, identity);
+    if (!sigIndex[sigv]) sigIndex[sigv] = [];
+    sigIndex[sigv].push(c.name);
+  });
+  algs.sort(function (x, y) { return (x.advanced - y.advanced) || (x.toks.length - y.toks.length); });
+  var triggers = algs.filter(function (a) { return !a.advanced && a.toks.length <= 5; });
+  fdPreparedFor = f2lData;
+  fdPrepared = { algs: algs, byCase: byCase, sigIndex: sigIndex, triggers: triggers };
+  return fdPrepared;
+}
+function fdCheckAfter(st, done, allIds) {
+  var centers = fdCenters(st);
+  if (!fdCrossSolved(st, centers)) return null;
+  var solved = fdSolvedIdentities(st);
+  for (var i = 0; i < done.length; i++) if (solved.indexOf(done[i]) < 0) return null;
+  return allIds.filter(function (id) { return done.indexOf(id) < 0 && solved.indexOf(id) >= 0; });
+}
+// Ứng viên giải trực tiếp một cặp bằng thuật toán của case khớp chữ ký.
+function fdDirectCandidates(prep, st0, done) {
+  var st = fdCopyState(st0), out = [];
+  var allIds = Object.keys(FD_SLOT_POS).map(function (s) { return fdIdentityAtSlot(st, s); });
+  var tried = {};
+  allIds.forEach(function (identity) {
+    if (done.indexOf(identity) >= 0) return;
+    var caseNames = prep.sigIndex[fdPairSignature(st, identity)] || [];
+    caseNames.forEach(function (caseName) {
+      (prep.byCase[caseName] || []).forEach(function (a) {
+        ['', 'U', 'U2', "U'"].forEach(function (adj) {
+          var key = caseName + '|' + a.slotLabel + '|' + a.alg + '|' + adj;
+          if (tried[key]) return;
+          tried[key] = true;
+          var toks = adj ? [adj].concat(a.toks) : a.toks;
+          toks.forEach(function (t) { fdApplyTokInPlace(st, t); });
+          var solvedNow = fdCheckAfter(st, done, allIds);
+          if (solvedNow && solvedNow.length === 1) {
+            out.push({ steps: [{ group: a.group, caseName: a.caseName, slotLabel: a.slotLabel,
+                                 alg: a.alg, adj: adj, advanced: a.advanced, note: a.note }],
+                       identity: solvedNow[0], state: fdCopyState(st),
+                       len: toks.length, advanced: a.advanced });
+          }
+          for (var i = toks.length - 1; i >= 0; i--) fdUndoTokInPlace(st, toks[i]);
+        });
+      });
+    });
+  });
+  out.sort(function (x, y) { return (x.advanced - y.advanced) || (x.len - y.len); });
+  return out;
+}
+function fdExtractionCandidates(prep, st0, done) {
+  var st = fdCopyState(st0), out = [], seen = {};
+  seen[fdSig(st)] = true;
+  var allIds = Object.keys(FD_SLOT_POS).map(function (s) { return fdIdentityAtSlot(st, s); });
+  prep.triggers.forEach(function (a) {
+    ['', 'U', 'U2', "U'"].forEach(function (adj) {
+      var toks = adj ? [adj].concat(a.toks) : a.toks;
+      toks.forEach(function (t) { fdApplyTokInPlace(st, t); });
+      var solvedNow = fdCheckAfter(st, done, allIds);
+      if (solvedNow !== null) {
+        var s = fdSig(st);
+        if (!seen[s]) {
+          seen[s] = true;
+          out.push({ step: { group: a.group, caseName: a.caseName, slotLabel: a.slotLabel,
+                             alg: a.alg, adj: adj, advanced: a.advanced, note: a.note, extraction: true },
+                     state: fdCopyState(st), len: toks.length });
+        }
+      }
+      for (var i = toks.length - 1; i >= 0; i--) fdUndoTokInPlace(st, toks[i]);
+    });
+  });
+  return out;
+}
+function fdPairCandidates(prep, st, done) {
+  var out = fdDirectCandidates(prep, st, done).map(function (c) {
+    c.extracted = 0; return c;
+  });
+  fdExtractionCandidates(prep, st, done).forEach(function (ex) {
+    var d = fdDirectCandidates(prep, ex.state, done);
+    if (d.length) {
+      out.push({ steps: [ex.step].concat(d[0].steps), identity: d[0].identity, state: d[0].state,
+                 len: ex.len + d[0].len, advanced: d[0].advanced, extracted: 1 });
+    }
+  });
+  if (!out.length) {
+    // Cấu hình khó: hai trigger đưa lên U liên tiếp rồi mới khớp case.
+    var ex1List = fdExtractionCandidates(prep, st, done);
+    for (var i = 0; i < ex1List.length && out.length < 12; i++) {
+      var ex2List = fdExtractionCandidates(prep, ex1List[i].state, done);
+      for (var j = 0; j < ex2List.length && out.length < 12; j++) {
+        var d2 = fdDirectCandidates(prep, ex2List[j].state, done);
+        if (d2.length) {
+          out.push({ steps: [ex1List[i].step, ex2List[j].step].concat(d2[0].steps),
+                     identity: d2[0].identity, state: d2[0].state,
+                     len: ex1List[i].len + ex2List[j].len + d2[0].len,
+                     advanced: d2[0].advanced, extracted: 2 });
+        }
+      }
+    }
+  }
+  var score = function (c) { return c.len + (c.advanced ? 2 : 0); };
+  out.sort(function (x, y) { return score(x) - score(y); });
+  var seen = {}, ded = [];
+  out.forEach(function (c) {
+    var key = c.identity + '::' + fdSig(c.state);
+    if (seen[key]) return;
+    seen[key] = true;
+    ded.push(c);
+  });
+  return ded.slice(0, 12);
+}
+function fdSolvePairsBeam(prep, st, done, crossLen) {
+  var beam = [{ st: st, done: done, path: [], cost: crossLen }];
+  while (beam.length && beam[0].done.length < 4) {
+    var next = [];
+    beam.forEach(function (node) {
+      fdPairCandidates(prep, node.st, node.done).forEach(function (cand) {
+        next.push({ st: cand.state, done: node.done.concat([cand.identity]),
+                    path: node.path.concat([cand]),
+                    cost: node.cost + cand.len + (cand.advanced ? 2 : 0) });
+      });
+    });
+    if (!next.length) return null;
+    next.sort(function (a, b) { return a.cost - b.cost; });
+    var seen = {}, ded = [];
+    for (var i = 0; i < next.length && ded.length < 6; i++) {
+      var key = next[i].done.slice().sort().join(',') + '::' + fdSig(next[i].st);
+      if (seen[key]) continue;
+      seen[key] = true;
+      ded.push(next[i]);
+    }
+    beam = ded;
+  }
+  return beam.length ? beam[0].path : null;
+}
+function fdSolvePairsDfs(prep, st, done, path, budget) {
+  if (done.length >= 4) return path;
+  if (budget.nodes-- <= 0) return null;
+  var cands = fdPairCandidates(prep, st, done);
+  for (var i = 0; i < cands.length; i++) {
+    var r = fdSolvePairsDfs(prep, cands[i].state, done.concat([cands[i].identity]),
+                            path.concat([cands[i]]), budget);
+    if (r) return r;
   }
   return null;
 }
-function solvePairHuman(state, slotIdx, preserve) {
-  var slot = F2L_SLOTS[slotIdx];
-  var best = null;
-  function rec(s, moves, depth) {
-    var cp = s.cp.indexOf(slot.corner), ep = s.ep.indexOf(slot.edge);
-    if (cp < 4 && ep < 8) {
-      var ins = idaRestricted(s, slotIdx, preserve, SLOT_FACES[slot.name], 12, 2000000);
-      if (ins) {
-        var total = simplifyMoves(moves.concat(ins));
-        if (!best || total.length < best.length) best = total;
-      }
-      return;
-    }
-    if (depth >= 3) return;
-    if (best && moves.length >= best.length) return;
-    var trigSlot = null, i;
-    if (cp >= 4) { for (i = 0; i < 4; i++) if (F2L_SLOTS[i].cpos === cp) trigSlot = F2L_SLOTS[i]; }
-    else { for (i = 0; i < 4; i++) if (F2L_SLOTS[i].epos === ep) trigSlot = F2L_SLOTS[i]; }
-    if (!trigSlot) return;
-    var trigs = SLOT_TRIGGERS[trigSlot.name];
-    for (i = 0; i < trigs.length; i++) {
-      rec(applyAlg(s, trigs[i]), moves.concat(trigs[i].split(' ')), depth + 1);
-    }
-  }
-  rec(cloneState(state), [], 0);
-  return best;
+function fdSolvePairs(prep, st, done, crossLen) {
+  return fdSolvePairsBeam(prep, st, done, crossLen) ||
+         fdSolvePairsDfs(prep, st, done, [], { nodes: 120 });
 }
 // Màu mặt bên theo mặt trước đã chọn (trắng dưới, vàng trên).
 var FRONT_SIDE_COLORS = [
@@ -4262,11 +4547,9 @@ var FRONT_SIDE_COLORS = [
 ];
 var SLOT_SIDES = { FR: ['F', 'R'], FL: ['F', 'L'], BR: ['B', 'R'], BL: ['B', 'L'] };
 var SLOT_VI = { FR: 'trước-phải', FL: 'trước-trái', BR: 'sau-phải', BL: 'sau-trái' };
-// Giải cross rồi lần lượt 4 cặp (mỗi bước thử các khe còn lại, chọn cặp
-// có công thức ngắn nhất). Trả { front, frontIndex, cross, pairs,
-// totalMoves } hoặc pairs = null nếu không tìm được. Tự kiểm chứng:
-// áp cross + 4 cặp thì F2L nguyên vẹn mới trả pairs.
-function solveFullF2L(scramble) {
+// Giải cross (solver cross cũ) rồi 4 cặp bằng thuật toán F2L_DATA.
+// Trả pairs = null nếu không tìm được; tự kiểm chứng hai tầng đầu xong.
+function solveFullF2L(scramble, f2lData) {
   ensureTables();
   var best = null;
   for (var k = 0; k < 4; k++) {
@@ -4276,52 +4559,81 @@ function solveFullF2L(scramble) {
     if (!best || cross.len < best.cross.len ||
         (cross.len === best.cross.len && (db < best.db ||
         (db === best.db && lc < best.lc)))) {
-      best = { k: k, s0: s0, cross: cross, db: db, lc: lc };
+      best = { k: k, cross: cross, db: db, lc: lc };
     }
   }
-  var s = best.cross.moves.length ? applyAlg(best.s0, best.cross.moves.join(' ')) : best.s0;
-  var done = [], pairs = [], total = best.cross.len;
-  for (var step = 0; step < 4; step++) {
-    var bp = null;
-    for (var si = 0; si < 4; si++) {
-      if (done.indexOf(si) >= 0) continue;
-      var sol = solvePairHuman(s, si, done);
-      if (sol && (!bp || sol.length < bp.len)) {
-        bp = { slotIdx: si, slot: F2L_SLOTS[si].name, moves: sol, len: sol.length };
-      }
-    }
-    if (!bp) {
-      return { front: FRONT_FACES[best.k].name, frontIndex: best.k,
-               cross: { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts },
+  var crossOut = { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts };
+  var fail = { front: FRONT_FACES[best.k].name, frontIndex: best.k, cross: crossOut,
                pairs: null, totalMoves: null };
+  if (!f2lData || !f2lData.length) return fail;
+  var prep = fdPrepare(f2lData);
+  var st = fdApplyToks(fdSolvedState(),
+    relabelAlg(scramble, FRONT_FACES[best.k].map).split(/\\s+/).filter(Boolean));
+  if (best.cross.moves.length) st = fdApplyToks(st, best.cross.moves);
+  if (!fdCrossSolved(st)) return fail;
+  // Tên màu theo hướng nhà: +x=R, -x=L, +z=F, -z=B của mặt trước đã chọn.
+  var sideColors = FRONT_SIDE_COLORS[best.k];
+  var homeDirColor = { 0: sideColors.R, 1: sideColors.L, 4: sideColors.F, 5: sideColors.B };
+  function describePair(stateBefore, identity) {
+    var centers = fdCenters(stateBefore), slot = null;
+    Object.keys(FD_SLOT_POS).forEach(function (s) {
+      if (fdIdentityAtSlot(stateBefore, s, centers) === identity) slot = s;
+    });
+    var ids = identity.split('|').map(Number);
+    // Thứ tự màu theo hai mặt của khe (trước/sau rồi phải/trái).
+    var slotDirs = [];
+    var c = FD_SLOT_POS[slot].corner;
+    if (c[2]) slotDirs.push(FD_DIR_IDX[[0, 0, c[2]].join(',')]);
+    if (c[0]) slotDirs.push(FD_DIR_IDX[[c[0], 0, 0].join(',')]);
+    var colorLabel = slotDirs.map(function (d) { return homeDirColor[centers[d]]; }).join('–');
+    return { slot: slot, slotVi: SLOT_VI[slot], colorLabel: colorLabel, identity: identity };
+  }
+  var done = [], pairs = [], total = best.cross.len;
+  Object.keys(FD_SLOT_POS).forEach(function (slot) {
+    if (fdSlotSolved(st, slot)) {
+      var identity = fdIdentityAtSlot(st, slot);
+      done.push(identity);
+      var desc = describePair(st, identity);
+      pairs.push({ slot: desc.slot, slotVi: desc.slotVi, colorLabel: desc.colorLabel,
+                   caseName: null, group: null, steps: [], moves: [], len: 0, advanced: false });
     }
-    var sides = SLOT_SIDES[bp.slot], cols = FRONT_SIDE_COLORS[best.k];
-    pairs.push({ slot: bp.slot, slotIdx: bp.slotIdx, slotVi: SLOT_VI[bp.slot],
-                 colorLabel: cols[sides[0]] + '–' + cols[sides[1]],
-                 moves: bp.moves, len: bp.len });
-    total += bp.len;
-    done.push(bp.slotIdx);
-    if (bp.moves.length) s = applyAlg(s, bp.moves.join(' '));
+  });
+  var path = fdSolvePairs(prep, st, done, best.cross.len);
+  if (!path) return fail;
+  var stateBefore = st;
+  for (var i = 0; i < path.length; i++) {
+    var cand = path[i];
+    var desc2 = describePair(stateBefore, cand.identity);
+    var moves = [];
+    cand.steps.forEach(function (step) {
+      if (step.adj) moves.push(step.adj);
+      moves = moves.concat(step.alg.split(/\\s+/).filter(Boolean));
+    });
+    var mainStep = cand.steps[cand.steps.length - 1];
+    pairs.push({ slot: desc2.slot, slotVi: desc2.slotVi, colorLabel: desc2.colorLabel,
+                 caseName: mainStep.caseName, group: mainStep.group, steps: cand.steps,
+                 moves: moves, len: moves.length, advanced: cand.advanced,
+                 extracted: cand.extracted || 0 });
+    total += moves.length;
+    stateBefore = cand.state;
   }
-  if (!isCrossSolved(s) || !isF2LIntact(s)) {
-    return { front: FRONT_FACES[best.k].name, frontIndex: best.k,
-             cross: { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts },
-             pairs: null, totalMoves: null };
-  }
-  return { front: FRONT_FACES[best.k].name, frontIndex: best.k,
-           cross: { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts },
+  if (pairs.length !== 4) return fail;
+  var finalState = path.length ? path[path.length - 1].state : st;
+  if (!fdCrossSolved(finalState) || fdSolvedIdentities(finalState).length !== 4) return fail;
+  return { front: FRONT_FACES[best.k].name, frontIndex: best.k, cross: crossOut,
            pairs: pairs, totalMoves: total };
 }
 
 // --- Cau noi Worker: nhan scramble, tra goi y cross + cap F2L ---
-// type 'solve': goi y cross + cap dau + X-cross. type 'full' (ban 12):
-// cach giai toan bo cross + 4 cap F2L cho lich su.
+// type 'solve': goi y cross + cap dau + X-cross. type 'full' (ban 13):
+// cach giai toan bo cross + 4 cap F2L cho lich su, cong thuc cap lay
+// tu F2L_DATA (77 case) do main thread gui sang.
 self.onmessage = function (e) {
   var d = e.data || {};
   if (typeof d.scramble !== 'string') return;
   try {
     if (d.type === 'full') {
-      var rf = solveFullF2L(d.scramble);
+      var rf = solveFullF2L(d.scramble, d.f2lData);
       self.postMessage({ type: 'full-result', id: d.id, scramble: d.scramble, front: rf.front, frontIndex: rf.frontIndex, cross: rf.cross, pairs: rf.pairs, totalMoves: rf.totalMoves });
     } else if (d.type === 'solve') {
       var r = solveHints(d.scramble);
@@ -4380,7 +4692,9 @@ function getHintWorker() {
   return hintWorker;
 }
 
-// --- Bản 12: cách giải cross + F2L của 1 lượt trong lịch sử ---
+// --- Bản 13: cách giải cross + F2L của 1 lượt trong lịch sử ---
+// Công thức từng cặp lấy từ F2L_DATA (77 case, 374 thuật toán của phần
+// Luyện F2L), gửi kèm sang Worker; không tự chế công thức ngoài dữ liệu.
 let fullSolutionCache = {}; // scramble -> { front, frontIndex, cross, pairs, totalMoves }
 function renderDetailSolution(s) {
   const box = document.getElementById('detail-solution');
@@ -4394,13 +4708,13 @@ function renderDetailSolution(s) {
   if (!cached) {
     box.innerHTML = '<p class="note">⏳ Đang tính cách giải cross + F2L…</p>';
     const w = getHintWorker();
-    if (w) { hintReqId++; w.postMessage({ type: 'full', id: hintReqId, scramble: s.scramble }); }
+    if (w) { hintReqId++; w.postMessage({ type: 'full', id: hintReqId, scramble: s.scramble, f2lData: F2L_DATA }); }
     else box.innerHTML = '<p class="note">Trình duyệt không chạy được tính nền, không tính được cách giải.</p>';
     return;
   }
   const frontName = cached.front || 'xanh lá';
   const frontColor = { 'xanh lá': '#2e9e4f', 'cam': '#f58220', 'xanh dương': '#2563eb', 'đỏ': '#e53935' }[frontName] || '#2e9e4f';
-  let html = '<div class="hint-orient">🔄 Bắt đầu: <b>trắng dưới, vàng trên</b><br>Mặt trước: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> — giữ nguyên mặt trước này, không xoay cube</div>';
+  let html = '<div class="hint-orient">🔄 Bắt đầu: <b>trắng dưới, vàng trên</b><br>Mặt trước bắt đầu: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b><br>Công thức có <b>y / y\' / y2</b> thì xoay cả cube theo chiều đó rồi làm tiếp</div>';
   // Scramble F2L bản 12 có sẵn cross (cross.len = 0): chỉ hiện F2L.
   // Lượt F2L cũ trước bản 12 chưa có cross sẵn thì vẫn hiện công thức cross.
   const c = cached.cross;
@@ -4415,11 +4729,26 @@ function renderDetailSolution(s) {
   } else {
     for (let i = 0; i < cached.pairs.length; i++) {
       const p = cached.pairs[i];
-      html += '<div class="hint-sec"><b>🧩 Cặp ' + (i + 1) + ' — ' + escapeHtml(p.colorLabel) + '</b> · khe ' + escapeHtml(p.slotVi) + ' (' + escapeHtml(p.slot) + ')' +
-        (p.len === 0 ? ': đã xong sẵn, không cần xoay.</div>'
-                     : ' · ' + p.len + ' bước:<div class="hint-alg">' + escapeHtml(p.moves.join(' ')) + '</div></div>');
+      html += '<div class="hint-sec"><b>🧩 Cặp ' + (i + 1) + ' — ' + escapeHtml(p.colorLabel) + '</b> · khe ' + escapeHtml(p.slotVi) + ' (' + escapeHtml(p.slot) + ')';
+      if (p.len === 0) {
+        html += ': đã xong sẵn, không cần xoay.</div>';
+      } else {
+        html += ' · ' + p.len + ' bước';
+        if (p.caseName) {
+          html += '<br>Case: <b>' + escapeHtml(F2L_GROUP_VI[p.group] || p.group) + ' / ' + escapeHtml(p.caseName) + '</b>' +
+            (p.advanced ? ' · nâng cao' : '');
+        }
+        (p.steps || []).forEach(function (step) {
+          const stepAlg = (step.adj ? step.adj + ' + ' : '') + step.alg;
+          html += step.extraction
+            ? '<div class="note">Đưa cặp lên tầng U (' + escapeHtml(F2L_GROUP_VI[step.group] || step.group) + ' / ' + escapeHtml(step.caseName) + '):</div><div class="hint-alg">' + escapeHtml(stepAlg) + '</div>'
+            : '<div class="hint-alg">' + escapeHtml(stepAlg) + '</div>';
+          if (step.note) html += '<div class="note">Lưu ý của case: ' + escapeHtml(step.note) + '</div>';
+        });
+        html += '</div>';
+      }
     }
-    html += '<p class="note">Tổng cross + F2L: ' + cached.totalMoves + ' bước. Áp đúng thứ tự trên từ trạng thái sau scramble thì hai tầng đầu hoàn chỉnh.</p>';
+    html += '<p class="note">Tổng cross + F2L: ' + cached.totalMoves + ' bước. Công thức 4 cặp lấy từ dữ liệu Luyện F2L 77 case trong app; nước U/U2/U\' đứng trước công thức là chỉnh căn cặp. Áp đúng thứ tự trên từ trạng thái sau scramble thì hai tầng đầu hoàn chỉnh.</p>';
   }
   box.innerHTML = html;
 }

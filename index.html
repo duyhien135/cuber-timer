@@ -1488,12 +1488,68 @@ function generatePLLScramble() {
   currentStageCase = entry.name;
   return invertAlg(entry.alg);
 }
+// Scramble F2L (bản 12): xáo xong là có sẵn dấu cộng trắng cho dễ luyện.
+// Sinh trạng thái ngẫu nhiên trong đó 4 cạnh cross trắng (UR/UF/UL/UB ở
+// khung xáo WCA trắng trên) đã đúng vị trí + hướng, các mảnh còn lại xáo
+// ngẫu nhiên hợp lệ (parity góc/cạnh khớp, tổng hướng đúng), rồi giải
+// bằng Kociemba hai pha và đảo ngược làm scramble như scramble WCA.
+// Lật trắng xuống dưới là cross xong sẵn, chỉ còn luyện 4 cặp F2L.
+function rsRandomStateCrossSolved() {
+  for (;;) {
+    const cp = rsShuffle([0, 1, 2, 3, 4, 5, 6, 7]);
+    const rest = rsShuffle([4, 5, 6, 7, 8, 9, 10, 11]);
+    const ep = [0, 1, 2, 3].concat(rest);
+    if (rsPermParity(cp) !== rsPermParity(ep)) { const t = ep[4]; ep[4] = ep[5]; ep[5] = t; }
+    const co = [0, 0, 0, 0, 0, 0, 0, 0];
+    let sum = 0;
+    for (let i = 0; i < 7; i++) { co[i] = (Math.random() * 3) | 0; sum += co[i]; }
+    co[7] = (3 - (sum % 3)) % 3;
+    const eo = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    sum = 0;
+    for (let i = 4; i < 11; i++) { eo[i] = (Math.random() * 2) | 0; sum += eo[i]; }
+    eo[11] = sum & 1;
+    const s = { cp: cp, co: co, ep: ep, eo: eo };
+    // Bỏ trạng thái quá dễ: F2L đã nguyên vẹn hoặc gần xong sẵn.
+    if (isF2LIntact(s)) continue;
+    let solvedPairs = 0;
+    const pairPos = [[4, 8], [5, 9], [7, 11], [6, 10]];
+    for (let i = 0; i < 4; i++) {
+      const c = pairPos[i][0], e = pairPos[i][1];
+      if (s.cp[c] === c && s.co[c] === 0 && s.ep[e] === e && s.eo[e] === 0) solvedPairs++;
+    }
+    if (solvedPairs >= 3) continue;
+    return s;
+  }
+}
+function generateF2LScramble() {
+  try {
+    const state = rsRandomStateCrossSolved();
+    const sol = rsSolveState(state);
+    if (!sol || !sol.length) throw new Error('rs f2l solve failed');
+    const solAlg = sol.map(rsMoveToken).join(' ');
+    if (!isSolved(applyAlg(state, solAlg))) throw new Error('rs f2l verify failed');
+    return invertAlg(solAlg);
+  } catch (e) {
+    // Dự phòng: chuỗi trigger giữ cross (R U R' / F' U' F và các khe khác)
+    // áp từ solved thì cross vẫn nguyên vẹn sau mỗi trigger.
+    const triggers = ["R U R'", "R U' R'", "F' U' F", "F' U F",
+      "L' U' L", "L' U L", "F U F'", "F U' F'",
+      "R' U' R", "R' U R", "B U B'", "B U' B'",
+      "L U L'", "L U' L'", "B' U' B", "B' U B"];
+    const parts = [];
+    for (let i = 0; i < 10; i++) {
+      parts.push(triggers[Math.floor(Math.random() * triggers.length)]);
+      parts.push(['U', "U'", 'U2'][Math.floor(Math.random() * 3)]);
+    }
+    return parts.join(' ');
+  }
+}
 function generateScrambleFor(mode) {
   // Sự kiện 2x2: scramble 2x2 (WCA) cho mọi chế độ giải (2x2 không có OLL/PLL riêng).
   if (currentEvent() === '2x2') { currentStageCase = null; return generateScramble2x2(); }
   if (mode === 'oll') return generateOLLScramble();
   if (mode === 'pll') return generatePLLScramble();
-  if (mode === 'f2l') { currentStageCase = null; return generateScrambleRandomMoves(); }
+  if (mode === 'f2l') { currentStageCase = null; return generateF2LScramble(); }
   currentStageCase = null;
   return generateScramble();
 }
@@ -2171,12 +2227,11 @@ function stopSolve() {
   const newTime = raw + (pendingPlus2 ? PLUS2_MS : 0);
   const mode = settings.mode || 'full';
   lastStopAt = performance.now();
-  // Lượt dưới 5s ở Full/F2L là bấm nhầm (trình cậu không giải dưới 5s
-  // được): bỏ luôn, không lưu, không hỏi,
-  // không thông báo. Không áp dụng cho OLL/PLL vì drill tầng cuối dưới 5s
-  // là bình thường.
-  // Lượt dưới 5s ở Full/F2L 3x3 là bấm nhầm; 2x2 giải dưới 5s là bình thường nên không bỏ.
-  const skipSave = currentEvent() === '3x3' && (mode === 'full' || mode === 'f2l') && newTime < 5000;
+  // Lượt Full dưới 5s là bấm nhầm (trình cậu không giải Full dưới 5s
+  // được): bỏ luôn, không lưu. Bản 12: F2L dưới 5s là thành tích thật
+  // (scramble F2L có sẵn cross) nên lưu bình thường và hiện Gohan hét;
+  // OLL/PLL drill tầng cuối dưới 5s cũng bình thường. 2x2 dưới 5s bình thường.
+  const skipSave = currentEvent() === '3x3' && mode === 'full' && newTime < 5000;
   // Tách bước: lưu từ khi đã tách cross; F2L/LL chỉ lưu khi đã tách F2L
   // và mốc tách cách lúc dừng > 0,5s (tránh trường hợp quên tách rồi chạm
   // vội lúc cuối). Lượt cũ chưa có cross thì cross = null.
@@ -2208,10 +2263,14 @@ function stopSolve() {
   if (!skipSave) {
     currentScramble = generateScrambleFor(mode);
   }
-  // Nền ăn mừng v3.13: 3x3 dưới 11s hoặc 2x2 dưới 4s thì phát video Gohan
-  // hét; các lượt khác thì nền đổi sang ảnh cậu bé đội mũ đỏ.
+  // Nền ăn mừng: Full/OLL/PLL 3x3 dưới 11s hoặc 2x2 dưới 4s thì phát
+  // video Gohan hét. Riêng mode F2L (bản 12): dưới 5s mới Gohan hét,
+  // từ 5s trở lên thì không, chỉ nền ảnh cậu bé đội mũ đỏ.
   if (!skipSave) {
-    if ((currentEvent() === '3x3' && newTime < 11000) || (currentEvent() === '2x2' && newTime < 4000)) showCelebrateVideo();
+    const gohan = currentEvent() === '3x3' && mode === 'f2l'
+      ? newTime < 5000
+      : (currentEvent() === '3x3' && newTime < 11000) || (currentEvent() === '2x2' && newTime < 4000);
+    if (gohan) showCelebrateVideo();
     else setKidBackground();
   }
   phase = 'idle';
@@ -2893,7 +2952,9 @@ function openDetail(id) {
     '<div class="detail-line">Scramble: ' + escapeHtml(s.scramble) + '</div>' +
     '<div class="detail-line">Ngày giờ: ' + new Date(s.date).toLocaleString('vi-VN') + '</div>' +
     '<div class="detail-line">Ao5 lúc đó: <b>' + fmtAverageResult(averageOf(upTo, 5)) +
-    '</b> · Ao12 lúc đó: <b>' + fmtAverageResult(averageOf(upTo, 12)) + '</b></div>' + extra;
+    '</b> · Ao12 lúc đó: <b>' + fmtAverageResult(averageOf(upTo, 12)) + '</b></div>' + extra +
+    '<div id="detail-solution"></div>';
+  renderDetailSolution(s);
   $('#detail-note').value = s.note || '';
   renderErrButtons();
   $('#detail-plus2').disabled = s.time === null;
@@ -4088,13 +4149,184 @@ function solveHints(scramble) {
   };
 }
 
+// ---------- Bản 12: giải toàn bộ cross + 4 cặp F2L ----------
+// Cách người giải thật: đưa góc/cạnh của cặp lên tầng U bằng trigger của
+// khe đang chứa mảnh (trigger chỉ phá khe đó, giữ cross + các cặp đã xong),
+// thử 4 biến thể trigger, rồi chèn cặp bằng IDA* giới hạn ở mặt U + 2 mặt
+// của khe đích. Nhanh và công thức dạng trigger quen tay, thay vì IDA*
+// tối ưu toàn cục (có scramble mất >10 giây để chứng minh tối ưu).
+function preserveHeuristic(s, slots) {
+  var h = crossDist[crossIndexFromState(s)];
+  for (var i = 0; i < slots.length; i++) {
+    var ph = pairHeuristic(s, slots[i]);
+    if (ph > h) h = ph;
+  }
+  return h;
+}
+var SLOT_FACES = { FR: ['U', 'R', 'F'], FL: ['U', 'L', 'F'], BR: ['U', 'R', 'B'], BL: ['U', 'L', 'B'] };
+var SLOT_TRIGGERS = {
+  FR: ["R U R'", "R U' R'", "F' U' F", "F' U F"],
+  FL: ["L' U' L", "L' U L", "F U F'", "F U' F'"],
+  BR: ["R' U' R", "R' U R", "B U B'", "B U' B'"],
+  BL: ["L U L'", "L U' L'", "B' U' B", "B' U B"]
+};
+function simplifyMoves(moves) {
+  var stack = [];
+  for (var i = 0; i < moves.length; i++) {
+    var tok = moves[i], face = tok.charAt(0), suf = tok.slice(1);
+    var exp = suf === "'" ? 3 : suf === '2' ? 2 : 1;
+    if (stack.length && stack[stack.length - 1].face === face) {
+      exp = (stack.pop().exp + exp) % 4;
+      if (exp) stack.push({ face: face, exp: exp });
+    } else stack.push({ face: face, exp: exp });
+  }
+  return stack.map(function (x) { return x.face + (x.exp === 1 ? '' : x.exp === 2 ? '2' : "'"); });
+}
+// IDA* chèn cặp: chỉ dùng mặt U + 2 mặt của khe, mục tiêu gồm cross +
+// cặp đích + các cặp đã xong. Heuristic max khoảng cách từng phần.
+function idaRestricted(startState, slotIdx, preserve, faces, maxDepth, nodeCap) {
+  var slots = [slotIdx].concat(preserve);
+  var s = cloneState(startState);
+  var h0 = preserveHeuristic(s, slots);
+  if (h0 === 0) return [];
+  var tokens = [];
+  faces.forEach(function (f) { tokens.push(f, f + "'", f + '2'); });
+  var nodes = 0, path = [], aborted = false;
+  function dfs(g, bound, prevFace) {
+    if (aborted) return false;
+    if (++nodes > nodeCap) { aborted = true; return false; }
+    var h = preserveHeuristic(s, slots);
+    if (g + h > bound) return false;
+    if (h === 0) return true;
+    if (g === bound) return false;
+    var cands = [];
+    for (var t = 0; t < tokens.length; t++) {
+      var tok = tokens[t];
+      if (tok.charAt(0) === prevFace) continue;
+      applyTokenInPlace(s, tok);
+      var nh = preserveHeuristic(s, slots);
+      undoTokenInPlace(s, tok);
+      if (g + 1 + nh <= bound) cands.push({ tok: tok, h: nh });
+    }
+    cands.sort(function (a, b) { return a.h - b.h; });
+    for (var i = 0; i < cands.length; i++) {
+      applyTokenInPlace(s, cands[i].tok);
+      path.push(cands[i].tok);
+      if (dfs(g + 1, bound, cands[i].tok.charAt(0))) return true;
+      path.pop();
+      undoTokenInPlace(s, cands[i].tok);
+      if (aborted) return false;
+    }
+    return false;
+  }
+  for (var bound = h0; bound <= maxDepth; bound++) {
+    path.length = 0;
+    if (dfs(0, bound, '')) return path.slice();
+    if (aborted) return null;
+  }
+  return null;
+}
+function solvePairHuman(state, slotIdx, preserve) {
+  var slot = F2L_SLOTS[slotIdx];
+  var best = null;
+  function rec(s, moves, depth) {
+    var cp = s.cp.indexOf(slot.corner), ep = s.ep.indexOf(slot.edge);
+    if (cp < 4 && ep < 8) {
+      var ins = idaRestricted(s, slotIdx, preserve, SLOT_FACES[slot.name], 12, 2000000);
+      if (ins) {
+        var total = simplifyMoves(moves.concat(ins));
+        if (!best || total.length < best.length) best = total;
+      }
+      return;
+    }
+    if (depth >= 3) return;
+    if (best && moves.length >= best.length) return;
+    var trigSlot = null, i;
+    if (cp >= 4) { for (i = 0; i < 4; i++) if (F2L_SLOTS[i].cpos === cp) trigSlot = F2L_SLOTS[i]; }
+    else { for (i = 0; i < 4; i++) if (F2L_SLOTS[i].epos === ep) trigSlot = F2L_SLOTS[i]; }
+    if (!trigSlot) return;
+    var trigs = SLOT_TRIGGERS[trigSlot.name];
+    for (i = 0; i < trigs.length; i++) {
+      rec(applyAlg(s, trigs[i]), moves.concat(trigs[i].split(' ')), depth + 1);
+    }
+  }
+  rec(cloneState(state), [], 0);
+  return best;
+}
+// Màu mặt bên theo mặt trước đã chọn (trắng dưới, vàng trên).
+var FRONT_SIDE_COLORS = [
+  { F: 'xanh lá', R: 'cam', B: 'xanh dương', L: 'đỏ' },
+  { F: 'cam', R: 'xanh dương', B: 'đỏ', L: 'xanh lá' },
+  { F: 'xanh dương', R: 'đỏ', B: 'xanh lá', L: 'cam' },
+  { F: 'đỏ', R: 'xanh lá', B: 'cam', L: 'xanh dương' }
+];
+var SLOT_SIDES = { FR: ['F', 'R'], FL: ['F', 'L'], BR: ['B', 'R'], BL: ['B', 'L'] };
+var SLOT_VI = { FR: 'trước-phải', FL: 'trước-trái', BR: 'sau-phải', BL: 'sau-trái' };
+// Giải cross rồi lần lượt 4 cặp (mỗi bước thử các khe còn lại, chọn cặp
+// có công thức ngắn nhất). Trả { front, frontIndex, cross, pairs,
+// totalMoves } hoặc pairs = null nếu không tìm được. Tự kiểm chứng:
+// áp cross + 4 cặp thì F2L nguyên vẹn mới trả pairs.
+function solveFullF2L(scramble) {
+  ensureTables();
+  var best = null;
+  for (var k = 0; k < 4; k++) {
+    var s0 = applyAlg(solvedState(), relabelAlg(scramble, FRONT_FACES[k].map));
+    var cross = solveCross(s0);
+    var db = countDB(cross.moves), lc = countL(cross.moves);
+    if (!best || cross.len < best.cross.len ||
+        (cross.len === best.cross.len && (db < best.db ||
+        (db === best.db && lc < best.lc)))) {
+      best = { k: k, s0: s0, cross: cross, db: db, lc: lc };
+    }
+  }
+  var s = best.cross.moves.length ? applyAlg(best.s0, best.cross.moves.join(' ')) : best.s0;
+  var done = [], pairs = [], total = best.cross.len;
+  for (var step = 0; step < 4; step++) {
+    var bp = null;
+    for (var si = 0; si < 4; si++) {
+      if (done.indexOf(si) >= 0) continue;
+      var sol = solvePairHuman(s, si, done);
+      if (sol && (!bp || sol.length < bp.len)) {
+        bp = { slotIdx: si, slot: F2L_SLOTS[si].name, moves: sol, len: sol.length };
+      }
+    }
+    if (!bp) {
+      return { front: FRONT_FACES[best.k].name, frontIndex: best.k,
+               cross: { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts },
+               pairs: null, totalMoves: null };
+    }
+    var sides = SLOT_SIDES[bp.slot], cols = FRONT_SIDE_COLORS[best.k];
+    pairs.push({ slot: bp.slot, slotIdx: bp.slotIdx, slotVi: SLOT_VI[bp.slot],
+                 colorLabel: cols[sides[0]] + '–' + cols[sides[1]],
+                 moves: bp.moves, len: bp.len });
+    total += bp.len;
+    done.push(bp.slotIdx);
+    if (bp.moves.length) s = applyAlg(s, bp.moves.join(' '));
+  }
+  if (!isCrossSolved(s) || !isF2LIntact(s)) {
+    return { front: FRONT_FACES[best.k].name, frontIndex: best.k,
+             cross: { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts },
+             pairs: null, totalMoves: null };
+  }
+  return { front: FRONT_FACES[best.k].name, frontIndex: best.k,
+           cross: { moves: best.cross.moves, len: best.cross.len, alts: best.cross.alts },
+           pairs: pairs, totalMoves: total };
+}
+
 // --- Cau noi Worker: nhan scramble, tra goi y cross + cap F2L ---
+// type 'solve': goi y cross + cap dau + X-cross. type 'full' (ban 12):
+// cach giai toan bo cross + 4 cap F2L cho lich su.
 self.onmessage = function (e) {
   var d = e.data || {};
-  if (d.type !== 'solve' || typeof d.scramble !== 'string') return;
+  if (typeof d.scramble !== 'string') return;
   try {
-    var r = solveHints(d.scramble);
-    self.postMessage({ type: 'result', id: d.id, scramble: d.scramble, front: r.front, frontIndex: r.frontIndex, cross: r.cross, pair: r.pair, xcross: r.xcross });
+    if (d.type === 'full') {
+      var rf = solveFullF2L(d.scramble);
+      self.postMessage({ type: 'full-result', id: d.id, scramble: d.scramble, front: rf.front, frontIndex: rf.frontIndex, cross: rf.cross, pairs: rf.pairs, totalMoves: rf.totalMoves });
+    } else if (d.type === 'solve') {
+      var r = solveHints(d.scramble);
+      self.postMessage({ type: 'result', id: d.id, scramble: d.scramble, front: r.front, frontIndex: r.frontIndex, cross: r.cross, pair: r.pair, xcross: r.xcross });
+    }
   } catch (err) {
     self.postMessage({ type: 'error', id: d.id, scramble: d.scramble, message: String((err && err.message) || err) });
   }
@@ -4120,9 +4352,20 @@ function getHintWorker() {
         }
         // Dòng gợi ý cross nhanh trên scramble cũng dùng kết quả này.
         if (d.scramble === currentScramble) renderCrossQuick(hintCache[d.scramble]);
+      } else if (d.type === 'full-result') {
+        fullSolutionCache[d.scramble] = { front: d.front, frontIndex: d.frontIndex, cross: d.cross, pairs: d.pairs, totalMoves: d.totalMoves };
+        const cur = solves.find(function (x) { return x.id === detailSolveId; });
+        if (cur && cur.scramble === d.scramble && !$('#detail-modal').classList.contains('hidden')) {
+          renderDetailSolution(cur);
+        }
       } else if (d.type === 'error') {
         if (hintCurrentScramble === d.scramble && !$('#hint-modal').classList.contains('hidden')) {
           $('#hint-body').innerHTML = '<p class="note">Không tính được gợi ý: ' + escapeHtml(d.message || '') + '</p>';
+        }
+        const cur2 = solves.find(function (x) { return x.id === detailSolveId; });
+        const solBox = document.getElementById('detail-solution');
+        if (cur2 && cur2.scramble === d.scramble && solBox && !$('#detail-modal').classList.contains('hidden')) {
+          solBox.innerHTML = '<p class="note">Không tính được cách giải: ' + escapeHtml(d.message || '') + '</p>';
         }
       }
     };
@@ -4135,6 +4378,50 @@ function getHintWorker() {
     hintWorker = null;
   }
   return hintWorker;
+}
+
+// --- Bản 12: cách giải cross + F2L của 1 lượt trong lịch sử ---
+let fullSolutionCache = {}; // scramble -> { front, frontIndex, cross, pairs, totalMoves }
+function renderDetailSolution(s) {
+  const box = document.getElementById('detail-solution');
+  if (!box) return;
+  const mode = s.mode || 'full';
+  if (solveEvent(s) !== '3x3' || (mode !== 'full' && mode !== 'f2l') || !s.scramble) {
+    box.innerHTML = '';
+    return;
+  }
+  const cached = fullSolutionCache[s.scramble];
+  if (!cached) {
+    box.innerHTML = '<p class="note">⏳ Đang tính cách giải cross + F2L…</p>';
+    const w = getHintWorker();
+    if (w) { hintReqId++; w.postMessage({ type: 'full', id: hintReqId, scramble: s.scramble }); }
+    else box.innerHTML = '<p class="note">Trình duyệt không chạy được tính nền, không tính được cách giải.</p>';
+    return;
+  }
+  const frontName = cached.front || 'xanh lá';
+  const frontColor = { 'xanh lá': '#2e9e4f', 'cam': '#f58220', 'xanh dương': '#2563eb', 'đỏ': '#e53935' }[frontName] || '#2e9e4f';
+  let html = '<div class="hint-orient">🔄 Bắt đầu: <b>trắng dưới, vàng trên</b><br>Mặt trước: <span class="front-swatch" style="background:' + frontColor + '"></span> <b>' + escapeHtml(frontName) + '</b> — giữ nguyên mặt trước này, không xoay cube</div>';
+  // Scramble F2L bản 12 có sẵn cross (cross.len = 0): chỉ hiện F2L.
+  // Lượt F2L cũ trước bản 12 chưa có cross sẵn thì vẫn hiện công thức cross.
+  const c = cached.cross;
+  if (!c || c.len === 0) {
+    html += '<div class="hint-sec"><b>➕ Cross trắng:</b> ' +
+      (mode === 'f2l' ? 'scramble F2L có sẵn dấu cộng, chỉ giải F2L.' : 'đã xong sẵn, không cần xoay.') + '</div>';
+  } else {
+    html += '<div class="hint-sec"><b>➕ Cross trắng (' + c.len + ' bước):</b><div class="hint-alg">' + escapeHtml(c.moves.join(' ')) + '</div></div>';
+  }
+  if (!cached.pairs) {
+    html += '<p class="note">Chưa tìm được cách giải F2L cho lượt này.</p>';
+  } else {
+    for (let i = 0; i < cached.pairs.length; i++) {
+      const p = cached.pairs[i];
+      html += '<div class="hint-sec"><b>🧩 Cặp ' + (i + 1) + ' — ' + escapeHtml(p.colorLabel) + '</b> · khe ' + escapeHtml(p.slotVi) + ' (' + escapeHtml(p.slot) + ')' +
+        (p.len === 0 ? ': đã xong sẵn, không cần xoay.</div>'
+                     : ' · ' + p.len + ' bước:<div class="hint-alg">' + escapeHtml(p.moves.join(' ')) + '</div></div>');
+    }
+    html += '<p class="note">Tổng cross + F2L: ' + cached.totalMoves + ' bước. Áp đúng thứ tự trên từ trạng thái sau scramble thì hai tầng đầu hoàn chỉnh.</p>';
+  }
+  box.innerHTML = html;
 }
 
 // Mở panel gợi ý cho scramble hiện tại. Mặc định panel ẩn; chỉ mở khi

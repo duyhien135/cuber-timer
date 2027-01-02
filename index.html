@@ -77,6 +77,18 @@
   .picker-list { display: flex; flex-direction: column; gap: 9px; margin-top: 12px; }
   .picker-list button { padding: 14px; font-size: 17px; font-weight: 700; border-radius: 14px; text-align: center; }
   .picker-list button.active { background: #2e7d32; border-color: #2e7d32; color: #fff; }
+  /* Bản 15: thể loại tự tạo trong popup △ + nút xóa + form tạo mới. */
+  .picker-row { display: flex; gap: 8px; }
+  .picker-row > button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .picker-row .picker-del { flex: 0 0 48px; padding: 14px 0; color: #d32f2f; border-color: #e0a0a0; }
+  .picker-confirm { background: #fdecea; border: 1px solid #e0a0a0; border-radius: 14px; padding: 12px; text-align: center; font-size: 15px; line-height: 1.5; }
+  .picker-confirm .row { display: flex; gap: 8px; margin-top: 10px; }
+  .picker-confirm .row button { flex: 1; }
+  .picker-confirm .danger-solid { background: #d32f2f; border-color: #d32f2f; color: #fff; }
+  .picker-create { display: flex; flex-direction: column; gap: 9px; }
+  .picker-create input { padding: 14px; font-size: 17px; border: 1px solid #ccc; border-radius: 14px; text-align: center; font-family: inherit; width: 100%; }
+  .picker-create .err { color: #d32f2f; font-size: 14px; text-align: center; min-height: 1.2em; }
+  #btn-show-create-mode { border-style: dashed; color: #2e7d32; border-color: #2e7d32; }
   /* Nội dung panel gợi ý cross + F2L (v3.4). */
   .hint-sec { margin: 12px 0; font-size: 15px; line-height: 1.5; }
   .hint-orient { margin: 12px 0; padding: 10px 12px; background: #fff8e1; border: 2px solid #f5b301; border-radius: 8px; font-size: 16px; line-height: 1.7; }
@@ -1442,8 +1454,27 @@ const MODES = [
   { id: 'oll', name: 'OLL' },
   { id: 'pll', name: 'PLL' },
 ];
+// Bản 15: thể loại tự tạo (vd "sub 13", "slow turning") do cậu tạo trong
+// popup △, lưu trong settings.customModes [{ id: 'custom:...', name }].
+// Scramble như Full (3x3 scramble đủ, 2x2 scramble 2x2) nhưng lượt giải
+// gắn mode riêng nên lịch sử/thống kê/Recent results tách hẳn. 4 thể
+// loại gốc không xóa được; thể loại tự tạo xóa được trong popup △.
+function customModes() {
+  try {
+    return (settings && Array.isArray(settings.customModes)) ? settings.customModes : [];
+  } catch (e) { return []; }
+}
+function allModes() { return MODES.concat(customModes()); }
+function isCustomMode(mode) {
+  return typeof mode === 'string' && mode.indexOf('custom:') === 0 &&
+    customModes().some(function (m) { return m.id === mode; });
+}
+function modeExists(mode) {
+  return allModes().some(function (m) { return m.id === mode; });
+}
 function modeName(mode) {
-  for (let i = 0; i < MODES.length; i++) if (MODES[i].id === mode) return MODES[i].name;
+  const all = allModes();
+  for (let i = 0; i < all.length; i++) if (all[i].id === mode) return all[i].name;
   return 'Full';
 }
 
@@ -1733,6 +1764,20 @@ function loadSolves() {
 function saveSolves() {
   try { localStorage.setItem(LS_SOLVES, JSON.stringify(solves)); } catch (e) {}
 }
+function sanitizeCustomModes(arr) {
+  if (!Array.isArray(arr)) return [];
+  const out = [], seenId = {}, seenName = {};
+  for (let i = 0; i < arr.length && out.length < 30; i++) {
+    const m = arr[i];
+    if (!m || typeof m.id !== 'string' || m.id.indexOf('custom:') !== 0) continue;
+    if (typeof m.name !== 'string') continue;
+    const name = m.name.trim().slice(0, 24);
+    if (!name || seenId[m.id] || seenName[name.toLowerCase()]) continue;
+    seenId[m.id] = 1; seenName[name.toLowerCase()] = 1;
+    out.push({ id: m.id, name: name });
+  }
+  return out;
+}
 function loadSettings() {
   try {
     const s = JSON.parse(localStorage.getItem(LS_SETTINGS) || '{}');
@@ -1746,8 +1791,9 @@ function loadSettings() {
              bgDim: (typeof s.bgDim === 'number' ? (s.bgDim === 85 ? 50 : Math.min(98, Math.max(30, s.bgDim))) : 50),
              fontSize: ([14, 16, 18, 20].indexOf(s.fontSize) >= 0 ? s.fontSize : 16),
              textColor: (typeof s.textColor === 'string' && /^#[0-9a-fA-F]{6}$/.test(s.textColor) ? s.textColor : '#333333'),
-             solve3dSpeed: (typeof s.solve3dSpeed === 'number' && s.solve3dSpeed > 0 ? Math.min(20, Math.max(0.1, s.solve3dSpeed)) : 1) };
-  } catch (e) { return { inspection: true, beep: true, splitMode: false, metronome: false, metronomeBpm: 120, mode: 'full', event: '3x3', goalType: 'streak5', hideTime: false, recordSounds: true, bgDim: 50, fontSize: 16, textColor: '#333333', solve3dSpeed: 1 }; }
+             solve3dSpeed: (typeof s.solve3dSpeed === 'number' && s.solve3dSpeed > 0 ? Math.min(20, Math.max(0.1, s.solve3dSpeed)) : 1),
+              customModes: sanitizeCustomModes(s.customModes) };
+  } catch (e) { return { inspection: true, beep: true, splitMode: false, metronome: false, metronomeBpm: 120, mode: 'full', event: '3x3', goalType: 'streak5', hideTime: false, recordSounds: true, bgDim: 50, fontSize: 16, textColor: '#333333', solve3dSpeed: 1, customModes: [] }; }
 }
 function saveSettings() {
   try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) {}
@@ -2658,7 +2704,7 @@ function renderTimer() {
   // Dòng gợi ý "bấm vào scramble" chỉ có ý nghĩa ở Full/F2L 3x3.
   var m = settings.mode || 'full';
   var is3x3 = currentEvent() === '3x3';
-  $('#scramble-hint').classList.toggle('hidden', !is3x3 || (m !== 'full' && m !== 'f2l'));
+  $('#scramble-hint').classList.toggle('hidden', !is3x3 || (m !== 'full' && m !== 'f2l' && !isCustomMode(m)));
   updateCrossQuick();
   $('#stats-row').innerHTML = statsRowHTML();
   renderRecentResults();
@@ -2977,9 +3023,11 @@ function closeSettings() {
 
 // --- Chip chọn chế độ ở màn Timer và Lịch sử ---
 function visibleModes() {
-  // 2x2 không có F2L/OLL/PLL riêng: chỉ hiện Full.
-  if (currentEvent() === '2x2') return MODES.filter(function (m) { return m.id === 'full'; });
-  return MODES;
+  // 2x2 không có F2L/OLL/PLL riêng: chỉ Full + thể loại tự tạo.
+  if (currentEvent() === '2x2') {
+    return MODES.filter(function (m) { return m.id === 'full'; }).concat(customModes());
+  }
+  return allModes();
 }
 function renderModeChips(where) {
   const cur = settings.mode || 'full';
@@ -2993,7 +3041,7 @@ function renderModeChips(where) {
   const el = $('#mode-chips-history');
   if (!el) return;
   el.innerHTML = visibleModes().map(function (m) {
-    return '<button data-mode="' + m.id + '"' + (cur === m.id ? ' class="active"' : '') + '>' + m.name + '</button>';
+    return '<button data-mode="' + m.id + '"' + (cur === m.id ? ' class="active"' : '') + '>' + escapeHtml(m.name) + '</button>';
   }).join('');
 }
 function renderEventChips() {
@@ -3013,8 +3061,18 @@ function openPicker(kind) {
     $('#picker-title').textContent = 'Chọn thể loại';
     const cur = settings.mode || 'full';
     list.innerHTML = visibleModes().map(function (m) {
-      return '<button data-mode="' + m.id + '"' + (cur === m.id ? ' class="active"' : '') + '>' + m.name + '</button>';
-    }).join('');
+      const btn = '<button data-mode="' + m.id + '"' + (cur === m.id ? ' class="active"' : '') + '>' + escapeHtml(m.name) + '</button>';
+      // Chỉ thể loại tự tạo mới có nút xóa; Full/F2L/OLL/PLL không xóa được.
+      if (!isCustomMode(m.id)) return btn;
+      return '<div class="picker-row">' + btn +
+        '<button class="picker-del" data-del-mode="' + m.id + '" aria-label="Xóa thể loại ' + escapeHtml(m.name) + '" title="Xóa thể loại">✕</button></div>';
+    }).join('') +
+    '<button id="btn-show-create-mode">+ Tạo thể loại mới</button>' +
+    '<div id="picker-create" class="picker-create hidden">' +
+      '<input id="new-mode-name" type="text" maxlength="24" placeholder="Tên thể loại, vd: sub 13" autocomplete="off">' +
+      '<div id="new-mode-err" class="err"></div>' +
+      '<button id="btn-create-mode" class="primary">Tạo và chọn luôn</button>' +
+    '</div>';
   }
   $('#picker-modal').classList.remove('hidden');
 }
@@ -3040,7 +3098,7 @@ function setEvent(ev) {
 function setMode(mode) {
   if (phase !== 'idle') return; // đang bấm giờ thì không đổi chế độ
   // Bản 10: mode Slow đã bỏ; mode lạ (vd dữ liệu cũ) ép về Full.
-  if (!MODES.some(function (m) { return m.id === mode; })) mode = 'full';
+  if (!modeExists(mode)) mode = 'full';
   // 2x2 không có F2L/OLL/PLL: ép về Full.
   if (currentEvent() === '2x2' && (mode === 'f2l' || mode === 'oll' || mode === 'pll')) mode = 'full';
   settings.mode = mode;
@@ -3051,6 +3109,56 @@ function setMode(mode) {
   renderModeChips('history');
   renderTimer();
   if (currentView === 'history') renderHistory();
+}
+// Tạo thể loại tự tạo từ popup △: lưu vào settings (kèm sao lưu), chọn
+// luôn thể loại mới. Trả id mới, hoặc null + hiện lỗi trong form.
+function createCustomMode(rawName) {
+  const name = String(rawName || '').trim().slice(0, 24);
+  const errEl = $('#new-mode-err');
+  function fail(msg) { if (errEl) errEl.textContent = msg; return null; }
+  if (!name) return fail('Chưa nhập tên thể loại.');
+  if (allModes().some(function (m) { return m.name.toLowerCase() === name.toLowerCase(); })) {
+    return fail('Đã có thể loại tên "' + name + '" rồi.');
+  }
+  if (customModes().length >= 30) return fail('Nhiều thể loại quá rồi, xóa bớt đã.');
+  const id = 'custom:' + makeId();
+  settings.customModes = customModes().concat([{ id: id, name: name }]);
+  saveSettings();
+  closePicker();
+  setMode(id);
+  return id;
+}
+// Xóa thể loại tự tạo: xác nhận 2 bước ngay trong popup (không dùng
+// confirm() của WebView). Xóa cả lượt giải của thể loại đó ở cả 3x3/2x2
+// để không còn dữ liệu mồ côi không xem được; đang ở thể loại bị xóa
+// thì về Full. 4 thể loại gốc không qua được hàm này.
+let pendingDeleteMode = null;
+function askDeleteCustomMode(id) {
+  if (!isCustomMode(id)) return;
+  pendingDeleteMode = id;
+  const n = solves.filter(function (sv) { return (sv.mode || 'full') === id; }).length;
+  const list = $('#picker-list');
+  list.innerHTML =
+    '<div class="picker-confirm">Xóa thể loại <b>' + escapeHtml(modeName(id)) + '</b>?' +
+    (n ? '<br>' + n + ' lượt giải của thể loại này cũng bị xóa hẳn.' : '<br>Thể loại này chưa có lượt giải nào.') +
+    '<div class="row"><button id="btn-del-mode-cancel">Hủy</button>' +
+    '<button id="btn-del-mode-confirm" class="danger-solid">Xóa hẳn</button></div></div>';
+}
+function deleteCustomMode(id) {
+  if (!isCustomMode(id)) return false;
+  settings.customModes = customModes().filter(function (m) { return m.id !== id; });
+  solves = solves.filter(function (sv) { return (sv.mode || 'full') !== id; });
+  saveSolves();
+  if ((settings.mode || 'full') === id) settings.mode = 'full';
+  saveSettings();
+  pendingDeleteMode = null;
+  closePicker();
+  currentScramble = generateScrambleFor(settings.mode || 'full');
+  renderModeChips('timer');
+  renderModeChips('history');
+  renderTimer();
+  if (currentView === 'history') renderHistory();
+  return true;
 }
 // --- Tổng kết buổi tập (lượt giải hôm nay ở chế độ hiện tại) ---
 function openSummary() {
@@ -4695,7 +4803,7 @@ function renderDetailSolution(s) {
   const box = document.getElementById('detail-solution');
   if (!box) return;
   const mode = s.mode || 'full';
-  if (solveEvent(s) !== '3x3' || (mode !== 'full' && mode !== 'f2l') || !s.scramble) {
+  if (solveEvent(s) !== '3x3' || (mode !== 'full' && mode !== 'f2l' && !isCustomMode(mode)) || !s.scramble) {
     box.innerHTML = '';
     return;
   }
@@ -4755,7 +4863,7 @@ function openHintPanel(scramble) {
   var mode = settings.mode || 'full';
   // Scramble truyền vào (bài inspection: scramble của lượt vừa giải) thì
   // tin luôn, không cần kiểm tra mode hiện tại.
-  if (!scramble && (currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l'))) return;
+  if (!scramble && (currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && !isCustomMode(mode)))) return;
   var sc = scramble || currentScramble;
   hintCurrentScramble = sc;
   $('#hint-modal').classList.remove('hidden');
@@ -4824,7 +4932,7 @@ function updateCrossQuick() {
   const el = $('#cross-quick');
   if (!el) return;
   const m = settings.mode || 'full';
-  if (currentEvent() !== '3x3' || (m !== 'full' && m !== 'f2l')) {
+  if (currentEvent() !== '3x3' || (m !== 'full' && m !== 'f2l' && !isCustomMode(m))) {
     el.classList.add('hidden');
     el.innerHTML = '';
     crossQuickFor = null;
@@ -5011,13 +5119,13 @@ $('#hint-close').addEventListener('click', closeHintPanel);
 // (bấm giờ bình thường — scramble đó không có cross để gợi ý).
 $('#scramble').addEventListener('pointerup', function (e) {
   var mode = settings.mode || 'full';
-  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l')) return;
+  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && !isCustomMode(mode))) return;
   e.stopPropagation();
   openHintPanel();
 });
 $('#scramble').addEventListener('pointerdown', function (e) {
   var mode = settings.mode || 'full';
-  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l')) return;
+  if (phase === 'running' || currentEvent() !== '3x3' || (mode !== 'full' && mode !== 'f2l' && !isCustomMode(mode))) return;
   e.stopPropagation();
 });
 $('#btn-recog-new').addEventListener('click', recogNewCase);
@@ -5055,6 +5163,29 @@ document.addEventListener('click', function (e) {
   if (chip) { setMode(chip.dataset.mode); closePicker(); }
   const evChip = e.target.closest('[data-event]');
   if (evChip) { setEvent(evChip.dataset.event); closePicker(); }
+});
+document.addEventListener('click', function (e) {
+  if (e.target.closest('#btn-show-create-mode')) {
+    $('#btn-show-create-mode').classList.add('hidden');
+    $('#picker-create').classList.remove('hidden');
+    const inp = $('#new-mode-name'); if (inp) inp.focus();
+    return;
+  }
+  if (e.target.closest('#btn-create-mode')) {
+    const inp = $('#new-mode-name');
+    createCustomMode(inp ? inp.value : '');
+    return;
+  }
+  const del = e.target.closest('[data-del-mode]');
+  if (del) { askDeleteCustomMode(del.dataset.delMode); return; }
+  if (e.target.closest('#btn-del-mode-cancel')) { pendingDeleteMode = null; openPicker('mode'); return; }
+  if (e.target.closest('#btn-del-mode-confirm')) { deleteCustomMode(pendingDeleteMode); return; }
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && e.target && e.target.id === 'new-mode-name') {
+    e.preventDefault();
+    createCustomMode(e.target.value);
+  }
 });
 $('#btn-event-popup').addEventListener('click', function () { openPicker('event'); });
 $('#btn-mode-popup').addEventListener('click', function () { openPicker('mode'); });
@@ -5199,7 +5330,7 @@ $('#set-metro').checked = !!settings.metronome;
 $('#set-bpm').value = settings.metronomeBpm || 120;
 $('#set-hidetime').checked = !!settings.hideTime;
 $('#set-sounds').checked = settings.recordSounds !== false;
-if (!settings.mode || !MODES.some(function (m) { return m.id === settings.mode; })) settings.mode = 'full';
+if (!settings.mode || !modeExists(settings.mode)) settings.mode = 'full';
 if (!settings.event) settings.event = '3x3';
 // 2x2 không có F2L/OLL/PLL: ép về Full.
 if (settings.event === '2x2' && (settings.mode === 'f2l' || settings.mode === 'oll' || settings.mode === 'pll')) settings.mode = 'full';
@@ -6016,7 +6147,7 @@ function solve3dBuild(scramble, cached) {
   var initial = cubies;
   var segments = [];
   var crossToks = (cached.cross && cached.cross.moves) ? cached.cross.moves.slice() : [];
-  segments.push({ label: 'Cross', toks: crossToks, target: 4200,
+  segments.push({ label: 'Cross', toks: crossToks, target: 9000,
                   note: 'trắng dưới · vàng trên · mặt trước ' + SOLVE3D_FRONTS[k].name,
                   emptyText: 'đã xong sẵn' });
   cubies = solve3dApplyToks(cubies, crossToks);
@@ -6024,7 +6155,7 @@ function solve3dBuild(scramble, cached) {
     var p = cached.pairs[i];
     var toks = (p.moves || []).slice();
     var slotCols = { FR: ['F', 'R'], FL: ['F', 'L'], BR: ['B', 'R'], BL: ['B', 'L'] }[p.slot] || [];
-    segments.push({ label: 'F2L ' + (i + 1), toks: toks, target: 4000,
+    segments.push({ label: 'F2L ' + (i + 1), toks: toks, target: 11000,
                     slotColors: slotCols.map(function (f) { return SOLVE3D_FRONTS[k].colors[f]; }),
                     note: (p.colorLabel ? ('cặp ' + p.colorLabel + ' · khe ' + p.slotVi + ' (' + p.slot + ')') : '') +
                           (p.caseName ? ((p.colorLabel ? ' · ' : '') + (F2L_GROUP_VI[p.group] || p.group) + ' · ' + p.caseName) : ''),
@@ -6033,11 +6164,11 @@ function solve3dBuild(scramble, cached) {
   }
   var oll = solve3dFindOll(cubies);
   if (!oll) return null;
-  segments.push({ label: oll.label, toks: oll.toks, target: 3800, note: '', emptyText: 'đã xong sẵn' });
+  segments.push({ label: oll.label, toks: oll.toks, target: 14000, note: '', emptyText: 'đã xong sẵn' });
   cubies = solve3dApplyToks(cubies, oll.toks);
   var pll = solve3dFindPll(cubies);
   if (!pll) return null;
-  segments.push({ label: pll.label, toks: pll.toks, target: 3800, note: '', emptyText: 'đã xong sẵn' });
+  segments.push({ label: pll.label, toks: pll.toks, target: 16000, note: '', emptyText: 'đã xong sẵn' });
   cubies = solve3dApplyToks(cubies, pll.toks);
   if (!solve3dIsSolved(cubies)) return null;
   return { initial: initial, segments: segments, frontIndex: k };
@@ -6073,7 +6204,7 @@ function solve3dStage() {
 }
 // Quy tắc màu cậu chốt (kiểu video mẫu): F2L bỏ màu viên tầng 3 (viên vàng)
 // để đen; OLL/PLL bỏ màu viên tầng 1+2 để đen; Cross chỉ giữ viên cross
-// trắng + tâm. Viên đích F2L/cross viền vàng như video.
+// trắng + tâm. Viên đích giữ màu, viên không liên quan để đen.
 function solve3dMaskFn(stage) {
   if (!stage) return null;
   var hl = solve3dHighlightCubies(stage);
@@ -6113,43 +6244,16 @@ function solve3dDraw(anim, arrow) {
   }
   solve3dDrawOverlay(anim || null, arrow || null, stage);
 }
-function solve3dProject(p, W, H) {
-  var q = f2lRotVec(f2lRotVec(p, 1, -0.62), 0, 0.52);
-  var ze = q[2] - 9.0;
-  var f = 1 / Math.tan(17 * Math.PI / 180);
-  return [(f * q[0] / -ze * 0.5 + 0.5) * W, (0.5 - f * q[1] / -ze * 0.5) * H];
-}
 function solve3dDrawOverlay(anim, arrow, stage) {
   var cv = document.getElementById('solve3d-arrow');
   if (!cv) return;
   var ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
-  // Viền vàng quanh viên đích như video mẫu.
-  var hl = solve3dHighlightCubies(stage);
-  var edges = [[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]];
-  hl.forEach(function (cubie) {
-    var p = cubie.p.slice();
-    var inLayer = anim && anim.layers.indexOf(p[anim.axis]) >= 0;
-    var corners = [];
-    for (var i = 0; i < 8; i++) {
-      var c = [p[0] + ((i & 1) ? 0.54 : -0.54),
-               p[1] + ((i & 2) ? 0.54 : -0.54),
-               p[2] + ((i & 4) ? 0.54 : -0.54)];
-      if (inLayer) c = f2lRotVec(c, anim.axis, anim.angle);
-      corners.push(solve3dProject(c, cv.width, cv.height));
-    }
-    [9, 5].forEach(function (w, pass) {
-      ctx.beginPath();
-      edges.forEach(function (e) {
-        ctx.moveTo(corners[e[0]][0], corners[e[0]][1]);
-        ctx.lineTo(corners[e[1]][0], corners[e[1]][1]);
-      });
-      ctx.strokeStyle = pass === 0 ? 'rgba(0,0,0,0.55)' : '#ffd600';
-      ctx.lineWidth = w;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-    });
-  });
+  // Bản 15: KHÔNG vẽ viền vàng khung dây quanh viên đích nữa. Bản 14 vẽ
+  // đủ 12 cạnh của từng viên lên lớp phủ 2D không che khuất, nên cạnh
+  // sau xuyên qua khối thành khung rối, nhìn khối méo/lệch (ảnh cậu chụp
+  // lúc Cross nước L). Viên đích vẫn nhận ra bằng màu: quy tắc đen các
+  // viên không liên quan trong solve3dMaskFn đã giữ màu cặp đích.
   if (arrow) solve3dDrawArrow(arrow, ctx);
 }
 // Mũi tên cong quanh khối chỉ hướng xoay cả khối (y/y'/y2, x/z nếu có):
@@ -6279,7 +6383,7 @@ function solve3dPlaySegment(gen) {
       solve3d.cubies = solve3d.initial;
       solve3d.segIdx = 0; solve3d.tokIdx = 0;
       solve3dPlaySegment(gen);
-    }, 2000 / solve3dSpeed());
+    }, 2600 / solve3dSpeed());
     return;
   }
   solve3d.tokIdx = 0;
@@ -6289,7 +6393,7 @@ function solve3dPlaySegment(gen) {
   if (!seg.toks.length) {
     solve3d.timer = setTimeout(function () {
       solve3d.segIdx++; solve3dPlaySegment(gen);
-    }, 1000 / solve3dSpeed());
+    }, 1400 / solve3dSpeed());
     return;
   }
   solve3dPlayToken(gen);
@@ -6301,15 +6405,17 @@ function solve3dPlayToken(gen) {
     solve3dRenderText();
     solve3d.timer = setTimeout(function () {
       solve3d.segIdx++; solve3dPlaySegment(gen);
-    }, 500 / solve3dSpeed());
+    }, 900 / solve3dSpeed());
     return;
   }
   solve3dRenderText();
   var tok = seg.toks[solve3d.tokIdx];
   var m = f2lMoveTotal(tok);
-  // Xoay chậm từng nước: mỗi đoạn chạy vài giây, mỗi nước 0,38-0,72s.
-  var per = Math.max(380, Math.min(720, seg.target / seg.toks.length));
-  if (tok.slice(1).charAt(0) === '2') per *= 1.35;
+  // Bản 15: x1 chậm rõ để kịp nhìn từng nước: mỗi nước 1,1-1,6s
+  // (nước 2 lâu hơn 1,5 lần). Tốc độ tự điền xN chia đều thời lượng
+  // nước, khoảng nghỉ và thời gian hiện chữ theo cùng hệ số.
+  var per = Math.max(1100, Math.min(1600, seg.target / seg.toks.length));
+  if (tok.slice(1).charAt(0) === '2') per *= 1.5;
   per = Math.max(40, per / solve3dSpeed());
   var t0 = performance.now();
   function frame(now) {
@@ -6323,7 +6429,7 @@ function solve3dPlayToken(gen) {
     solve3d.cubies = f2lApplyToken(solve3d.cubies, tok);
     solve3d.tokIdx++;
     solve3dDraw(null);
-    solve3d.timer = setTimeout(function () { solve3dPlayToken(gen); }, Math.max(10, 70 / solve3dSpeed()));
+    solve3d.timer = setTimeout(function () { solve3dPlayToken(gen); }, Math.max(10, 260 / solve3dSpeed()));
   }
   solve3d.raf = requestAnimationFrame(frame);
 }

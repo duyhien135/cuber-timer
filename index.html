@@ -5525,9 +5525,10 @@ function f2lDraw2D(cv, st, anim, yaw, pitch, opts) {
       // Ánh sáng cố định phía trên-trái-trước để 3 mặt phân biệt rõ độ sáng.
       const light = Math.max(0, -0.32 * vn[0] + 0.72 * vn[1] + 0.62 * vn[2]);
       faces.push({
-        body: corners(0.5), sticker: corners(0.435),
+        body: corners(0.5), sticker: corners((opts && opts.highlightFn && opts.highlightFn(cubie)) ? 0.475 : 0.435),
         depth: view(center)[2],
-        color: (opts && opts.maskFn && opts.maskFn(cubie)) ? '#26262e' : (cubie.s[d.join(',')] || null),
+        color: cubie.s[d.join(',')] || null,
+        hl: !!(opts && opts.highlightFn && opts.highlightFn(cubie)),
         shade: 0.72 + 0.38 * light
       });
     });
@@ -5552,10 +5553,10 @@ function f2lDraw2D(cv, st, anim, yaw, pitch, opts) {
     const pts = f.sticker.map(project);
     const edge = Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]);
     f2lPoly(ctx, pts, Math.max(3, edge * 0.10));
-    ctx.fillStyle = f2lShade(f.color, f.shade);
+    ctx.fillStyle = f2lShade(f.color, f.hl ? Math.min(1.35, f.shade * 1.30) : f.shade);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
-    ctx.lineWidth = Math.max(1, W / 420);
+    ctx.strokeStyle = f.hl ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.35)';
+    ctx.lineWidth = f.hl ? Math.max(3, W / 170) : Math.max(1, W / 420);
     ctx.stroke();
   });
 }
@@ -5650,12 +5651,13 @@ function f2lDraw(cv, st, anim, yaw, pitch, opts) {
       }
       quad([pt(0.5, 0.5, 0.5), pt(0.5, -0.5, 0.5), pt(-0.5, -0.5, 0.5), pt(-0.5, 0.5, 0.5)],
            f2lHexRGB('#17171c', 0.85 + 0.6 * (shade - 0.80)));
-      const color = (opts && opts.maskFn && opts.maskFn(cubie)) ? '#26262e' : cubie.s[d.join(',')];
+      const color = cubie.s[d.join(',')];
       if (!color) return;
-      const h = 0.468, c = 0.07;
+      const hl = !!(opts && opts.highlightFn && opts.highlightFn(cubie));
+      const h = hl ? 0.492 : 0.468, c = hl ? 0.045 : 0.07;
       const oct = [[h-c,h],[h,h-c],[h,-h+c],[h-c,-h],[-h+c,-h],[-h,-h+c],[-h,h-c],[-h+c,h]]
         .map(function (sg) { return pt(sg[0], sg[1], 0.503); });
-      const rgb = f2lHexRGB(color, shade);
+      const rgb = f2lHexRGB(color, hl ? Math.min(1.35, shade * 1.30) : shade);
       for (let i = 1; i < oct.length - 1; i++) tri(oct[0], oct[i], oct[i + 1], rgb, 1);
     });
   });
@@ -6202,24 +6204,14 @@ function solve3dStage() {
   if (seg.label.indexOf('OLL') === 0 || seg.label.indexOf('PLL') === 0) return 'll';
   return null;
 }
-// Quy tắc màu cậu chốt (kiểu video mẫu): F2L bỏ màu viên tầng 3 (viên vàng)
-// để đen; OLL/PLL bỏ màu viên tầng 1+2 để đen; Cross chỉ giữ viên cross
-// trắng + tâm. Viên đích giữ màu, viên không liên quan để đen.
-function solve3dMaskFn(stage) {
+// Bản 16: khối FULL màu mọi viên như Rubik thật, không tô đen tầng nào.
+// Chỉ in đậm/nổi bật một chút viên đích (sáng hơn, sticker to hơn, viền
+// trắng ở renderer 2D), không khung dây.
+function solve3dHighlightFn(stage) {
   if (!stage) return null;
   var hl = solve3dHighlightCubies(stage);
-  return function (cubie) {
-    var cols = Object.keys(cubie.s).map(function (k) { return cubie.s[k]; });
-    var hasYellow = cols.indexOf('#ffd600') >= 0;
-    var hasWhite = cols.indexOf('#f7f7f7') >= 0;
-    // F2L: viên tầng trên cùng không liên quan (kể cả cặp F2L khác đang ở
-    // tầng trên) để đen, trừ cặp đích đang làm; viên vàng luôn đen.
-    if (stage === 'f2l') return hasYellow || (cubie.p[1] === 1 && hl.indexOf(cubie) < 0);
-    // OLL/PLL: viên tầng 1+2 để đen (viên không phải tầng cuối).
-    if (stage === 'll') return !hasYellow;
-    // cross: giữ cạnh trắng (2 màu) và mọi tâm (1 màu)
-    return !(cols.length === 1 || (hasWhite && cols.length === 2));
-  };
+  if (!hl.length) return null;
+  return function (cubie) { return hl.indexOf(cubie) >= 0; };
 }
 function solve3dHighlightCubies(stage) {
   if (!solve3d.cubies || !stage) return [];
@@ -6232,6 +6224,7 @@ function solve3dHighlightCubies(stage) {
       return rest.length === 2 && seg.slotColors.every(function (c) { return rest.indexOf(c) >= 0; }) &&
              (cols.length === 2 || cols.indexOf('#f7f7f7') >= 0);
     }
+    if (stage === 'll') return cols.indexOf('#ffd600') >= 0;
     return false;
   });
 }
@@ -6240,7 +6233,7 @@ function solve3dDraw(anim, arrow) {
   var stage = solve3dStage();
   if (cv && solve3d.cubies) {
     f2lDraw(cv, solve3d.cubies, anim || null, -0.62, 0.52,
-            { maskFn: solve3dMaskFn(stage) });
+            { highlightFn: solve3dHighlightFn(stage) });
   }
   solve3dDrawOverlay(anim || null, arrow || null, stage);
 }
@@ -6249,11 +6242,8 @@ function solve3dDrawOverlay(anim, arrow, stage) {
   if (!cv) return;
   var ctx = cv.getContext('2d');
   ctx.clearRect(0, 0, cv.width, cv.height);
-  // Bản 15: KHÔNG vẽ viền vàng khung dây quanh viên đích nữa. Bản 14 vẽ
-  // đủ 12 cạnh của từng viên lên lớp phủ 2D không che khuất, nên cạnh
-  // sau xuyên qua khối thành khung rối, nhìn khối méo/lệch (ảnh cậu chụp
-  // lúc Cross nước L). Viên đích vẫn nhận ra bằng màu: quy tắc đen các
-  // viên không liên quan trong solve3dMaskFn đã giữ màu cặp đích.
+  // Không vẽ khung dây quanh viên đích (bản 14 rối xuyên khối). Bản 16
+  // khối full màu, viên đích chỉ sáng/to hơn một chút trong renderer.
   if (arrow) solve3dDrawArrow(arrow, ctx);
 }
 // Mũi tên cong quanh khối chỉ hướng xoay cả khối (y/y'/y2, x/z nếu có):
